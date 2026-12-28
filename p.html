@@ -53,7 +53,7 @@ function render(){const a=document.getElementById('app');
  if(!SECRET){a.innerHTML='<p class="wait">Scan the code on the big screen to join the game.</p>';return}
  if(!S||!S.view){a.innerHTML='<p class="wait">This code isn’t linked to a game yet. Ask the facilitator.</p>';return}
  const v=S.view;document.getElementById('q').textContent=v.ended?'Final':`Quarter ${v.q}`;
- let h=`<h1>${esc(v.name)}</h1><p class="sub">${esc(v.role)} · ${esc(v.level)}${v.track?' · '+esc(v.track):''} · Goal: <b>${esc(v.goal)}</b></p>
+ let h=`<h1>${esc(v.name)}</h1><p class="sub">${esc(v.role)} · ${esc(v.level)}${v.track?' · '+esc(v.track):''}${v.life?' · '+esc(v.life):''} · Goal: <b>${esc(v.goal)}</b></p>
  <div class="g">${(v.st||[]).map(x=>`<div><span>${esc(x[0])}</span><b>${esc(x[1])}</b></div>`).join('')}</div>
  ${(v.plate||[]).length?`<p class="note">${esc(v.plate.join(' · '))}</p>`:''}`;
  if(v.canPlan){const av=v.avail,u=used();

@@ -278,7 +278,7 @@ const CLOUD={url:(()=>{try{return localStorage.getItem('meridian-api')}catch(e){
 async function rpc(fn,args){const r=await fetch(`${CLOUD.url}/rest/v1/rpc/${fn}`,{method:'POST',headers:{apikey:CLOUD.key,Authorization:`Bearer ${CLOUD.key}`,'Content-Type':'application/json'},body:JSON.stringify(args||{})});if(!r.ok)throw new Error(fn+' '+r.status);return r.json()}
 const secretGen=()=>Array.from(crypto.getRandomValues(new Uint8Array(12)),b=>b.toString(16).padStart(2,'0')).join('');
 function seatView(t){const A=G.appr&&G.appr.list.find(x=>x.id===t.id),cl=G.close&&G.close.rep.find(r=>r.id===t.id);
- return {q:G.q,step:G.step,ended:!!G.ended,name:t.name,role:roleOf(t),level:LEVELS[t.level],track:TRACK[t.track]||'',goal:t.goal,goalTxt:GOALTXT[t.goal],
+ return {q:G.q,step:G.step,ended:!!G.ended,name:t.name,role:roleOf(t),level:LEVELS[t.level],track:TRACK[t.track]||'',life:lifeTag(t),goal:t.goal,goalTxt:GOALTXT[t.goal],
   st:[['Skill',t.S],['Network',t.N],['Energy',`${t.E}/${t.maxE}`],['Cash',t.R],['Pay',t.B],['Bills',t.obligs.length],['Family',t.fam??3],['Friends',t.fri??3]],
   avail:avail(t),committed:tokWhy(t),cards:G.step==='cards'&&!G.ended?t.hand.map((h,i)=>{const c=C[h.card];return {i,card:h.card,deck:c.deck,title:ctitle(c,t),text:ctext(c,t),choice:h.choice||null,opts:c.opts.map(o=>({k:o.k,l:o.l,ok:!o.when||!!o.when(t)}))}}):[],locked:!!G.locked,needs:needs(t),canPlan:G.step==='tokens'&&!G.ended,fallow:t.track==='fallow',
   plate:[t.proj?(t.proj.kind==='skill'?`Project review in Q${t.proj.review}`:`Board project review in Q${t.proj.review}`):'',t.dev?devLine(t):'',t.sponsor?`Backed by ${t.sponsor.split(',')[0]}`:''].filter(Boolean),
@@ -331,6 +331,7 @@ const ROT={Sales:'Supply Chain',Finance:'Sales',Engineering:'Supply Chain','Supp
 const ROLECARDS={Sales:['RS1','RS2','RS3'],Finance:['RF1','RF2','RF3'],Engineering:['RE1','RE2','RE3'],'Supply Chain':['RC1','RC2','RC3'],HR:['RH1','RH2','RH3']};
 const LIFEPOOL={'Single, supporting family':['F9','F5','F13','L4','F10','L10','L2'],'Married with school-age children':['L3','F3','F4','L7','L8','L2','F13'],'Side business owner':['G8','F12','F6','K6','L12'],'Sole earner, extended household':['F9','F5','F13','F4','L11','L12','F6']};
 const lifeKey=t=>t.married&&t.kids?'family':t.married?'married':'single';
+const lifeTag=t=>[{family:'Married, kids',married:'Married',single:'Single'}[lifeKey(t)],/^Sole/.test(t.life||'')?'sole earner':/^Side/.test(t.life||'')?'side business':/supporting family/.test(t.life||'')?'supporting family':''].filter(Boolean).join(', ');
 const OPEN=()=>G&&G.info==='open';
 const PRIV=c=>!!c&&!OPEN()&&(c.deck==='Life'||c.deck==='Market');
 function decidedMap(){const pk=G.picks||{},m={};(G.teams||[]).forEach(t=>{m[t.id]=t.hand.every((h,i)=>h.choice||(pk[t.id]||{})[i])});return m}
@@ -1035,7 +1036,7 @@ function logHTML(){return `<div class="log">${G.teams.flatMap(t=>t.log.filter(l=
 function sideHTML(){const cm=G.compact??(G.teams.length>5);
  const head=`<div class="sidehd"><h3>Players</h3><button data-a="compact">${cm?'Show cards':'Show as table'}</button></div>`;
  if(cm)return head+`<table class="cmp"><thead><tr><th>Player</th><th class="h">TP</th><th class="h">P</th><th>Skill</th><th>Net</th><th>Ener</th><th>Cash</th><th>Pay</th><th>Fam</th><th>Frnd</th></tr></thead><tbody>${G.teams.map(t=>`<tr data-a="sheet" data-t="${t.id}"><td>${esc(t.name)}${t.crisis?' <span class="warnline">!</span>':''}</td><td class="h">${t.TP}</td><td class="h">${t.P}</td><td>${t.S}</td><td>${t.N}</td><td>${t.E}</td><td>${t.R}</td><td>${t.B}</td><td>${t.fam}</td><td>${t.fri}</td></tr>`).join('')}</tbody></table><p class="why">Blue numbers are hidden from players. Click a player for their full sheet.</p>`+logHTML();
- return head+G.teams.map(t=>`<div class="tm"><div class="hd"><button class="nm" data-a="sheet" data-t="${t.id}">${esc(t.name)}</button> <span>${esc(t.role)} · ${LEVELS[t.level]}${TRACK[t.track]?' · '+TRACK[t.track]:''}</span></div>
+ return head+G.teams.map(t=>`<div class="tm"><div class="hd"><button class="nm" data-a="sheet" data-t="${t.id}">${esc(t.name)}</button> <span>${esc(t.role)} · ${LEVELS[t.level]}${TRACK[t.track]?' · '+TRACK[t.track]:''} · ${esc(lifeTag(t))}</span></div>
  <div class="rd"><div class="hid"><span>True perf.</span>${t.TP}</div><div class="hid"><span>Perception</span>${t.P}</div><div><span>Skill</span>${t.S}</div><div><span>Network</span>${t.N}</div><div><span>Energy</span>${t.E}/${t.maxE}</div><div><span>Cash</span>${t.R}</div><div><span>Pay level</span>${t.B}</div><div><span>Regular bills</span>${t.obligs.length}</div><div><span>Family</span>${t.fam}/5</div><div><span>Friends</span>${t.fri}/5</div><div><span>Tokens</span>${avail(t)}/5</div></div>
  <div class="fl">${t.sponsor?`Backed by ${esc(t.sponsor)} · `:''}${Object.keys(t.flags).filter(f=>f!=='Sponsor').join(' · ')||'No hidden flags'}${t.crisis?' · <span class="warnline">Out of cash</span>':''}</div></div>`).join('')+logHTML()}
 const SIGNAL={'Flight Risk':'Your boss has started copying someone else on your work','Paper Trail':'You now have it in writing','Burned Bridge':'Someone senior has taken that personally'};
@@ -1063,7 +1064,7 @@ function pvHTML(id){const plan=G.step==='tokens',dn=G.tkDone||{};
  const plate=[t.proj&&t.proj.kind==='skill'?`Project review in Q${t.proj.review}`:'',t.dev&&(t.dev.kind==='tf'||t.dev.kind==='sh')?devLine(t).split(':')[0]:'',...(plan?[]:needs(t)),t.sponsor?`Backed by ${t.sponsor.split(',')[0]}`:''].filter(Boolean);
  const st=[['Skill',t.S],['Network',t.N],['Energy',`${t.E}/${t.maxE}`],['Cash',t.R],['Pay',t.B],['Bills',t.obligs.length],['Family',t.fam??3],['Friends',t.fri??3]];
  const qr=false&&G.cloud&&t.secret?`<div class="qr"><div class="code">${qrSVG(CLOUD.player+'?s='+t.secret,150)||'<span class="why">Loading code…</span>'}</div><span>Scan with your phone camera to play from your phone. Keep it to yourself; it opens only your screen.</span></div>`:'';
- return `<div class="pv">${pick}${qr}<div class="hd"><h2 class="gf">${esc(t.name)}</h2><span>${esc(roleOf(t))} · ${LEVELS[t.level]}${TRACK[t.track]?' · '+TRACK[t.track]:''} · Goal: <b>${t.goal}</b></span></div>
+ return `<div class="pv">${pick}${qr}<div class="hd"><h2 class="gf">${esc(t.name)}</h2><span>${esc(roleOf(t))} · ${LEVELS[t.level]}${TRACK[t.track]?' · '+TRACK[t.track]:''} · ${esc(lifeTag(t))} · Goal: <b>${t.goal}</b></span></div>
  <div class="g">${st.map(x=>`<span>${x[0]} <b>${x[1]}</b></span>`).join('')}</div>
  ${plate.length?`<p class="pl">${esc(plate.join(' · '))}</p>`:''}
  ${plan?planHTML(t):''}${G.step==='cards'?pvCards(t):''}
