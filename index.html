@@ -368,7 +368,7 @@ function deal(t,card,q){t.pending.push({card,q})}
 function dealNow(t,card){t.hand.push({card,choice:null,out:[]})}
 function setP(t,v){t.P=v;say('Perception reset',false)}
 function warn(t,why){if(t.flags.Warning){say(`This is your second warning, and the company has let you go. The first was for ${t.warnWhy||'an earlier matter'} in Q${t.warnQ||'?'}`);goFallow(t,'dismissed after a second conduct warning')}else{t.flags.Warning=1;t.warnWhy=why;t.warnQ=G.q;say('A warning has been placed on your file. A second one will lead to dismissal');fallFromGrace(t,'a conduct warning')}}
-function goFallow(t,how){if(t.flags.Sponsor){say(`${t.sponsor} can do little for you outside the company`);delete t.flags.Sponsor;t.sponsor=null;t.sponsorKind=null}if(t.track==='job'||t.track==='diaspora')t.prevB=t.B;t.B=0;t.track='fallow';t.exitHow=how||t.exitHow;say('You are now out of work');if(t.soleEarner){say('The whole household depends on your income, and everyone feels it');fx(t,{fam:-1,E:-1})}}
+function goFallow(t,how){if(t.f&&t.f.toxic){t.drains=t.drains.filter(d=>d.label!=='working under your boss');t.f.toxic=0}if(t.flags.Sponsor){say(`${t.sponsor} can do little for you outside the company`);delete t.flags.Sponsor;t.sponsor=null;t.sponsorKind=null}if(t.track==='job'||t.track==='diaspora')t.prevB=t.B;t.B=0;t.track='fallow';t.exitHow=how||t.exitHow;say('You are now out of work');if(t.soleEarner){say('The whole household depends on your income, and everyone feels it');fx(t,{fam:-1,E:-1})}}
 function hire(t,b){t.B=b;t.track='job';t.P=4;t.TP=4;say(`Got a job at pay level ${b}`)}
 function hasLife(t){return t.track==='job'}
 
@@ -809,7 +809,29 @@ card('RH3','Office','Payroll is wrong','Last month’s payroll overpaid 40 peopl
 C.F4.byLife={single:'Your younger brother has lost his job, and he has nobody else to turn to.'};
 C.L4.byLife={married:'Your younger sibling is getting married, and the family expects you to carry a good part of the cost. How big a contribution do you make?',family:'Your younger sibling is getting married, and the family expects you to carry a good part of the cost. How big a contribution do you make?'};
 C.O4.byRole={Sales:'Your new sales target is 40% above last year, with the same team and the same budget. Everyone knows it’s unrealistic. What do you do?',Finance:'You have been told to find 40% more cost savings than last year, with the same team and the same budget. Everyone knows it’s unrealistic. What do you do?',Engineering:'Your plant uptime target has gone from 85% to 95%, with the same team, the same old machines and no new budget. What do you do?','Supply Chain':'You have been told to cut delivery times by 40%, with the same trucks, the same team and the same budget. What do you do?',HR:'You have been told to fill twice as many vacancies as last year, with the same team and the same budget. Everyone knows it’s unrealistic. What do you do?'};
-const OFFICE=['W1','W2','W3','W4','W5','W6','W7','W8','W9','W10','W11','W12','W13','W14','O1','O2','O3','O4','O5','O6','O7','O8','O10','O11','O12'];
+// Toxic boss: the cost builds until something changes
+const TOX='working under your boss';
+function toxicEnd(t,how){t.drains=t.drains.filter(d=>d.label!==TOX);t.f.toxic=0;if(how)say(how)}
+function toxicMove(t){toxicEnd(t,'You move to another team under a different boss');t.P=4;fx(t,{P:-1})}
+card('W15','Office','The boss from hell','Your new boss shouts at people in meetings, sends messages at midnight and has hinted, more than once, that your appraisal is in his hands. Two people have already resigned.',[
+ {l:'Keep your head down and deliver',d:'TP +1 now; 1 energy every quarter while it lasts, and it comes back to you in two quarters',run:t=>{fx(t,{TP:1});t.f.toxic=1;drain(t,TOX,1,-1);t.pending.push({card:'W16',q:G.q+2})}},
+ {l:'Keep a record and report him to HR',d:'Paper Trail; roll 4–6: HR acts and it stops; 1–3: HR sides with him quietly, P −2, and it carries on',run:t=>{flag(t,'Paper Trail');if(roll(t)>=4){say('HR acts. Your boss is warned and the behaviour stops')}else{say('HR thanks you and nothing changes, except that your boss now knows');fx(t,{P:-2});t.f.toxic=1;drain(t,TOX,1,-1);t.pending.push({card:'W16',q:G.q+2})}}},
+ {l:'Speak to him privately and draw a line',d:'Network 6+: he backs off; otherwise he takes it badly, P −2, and it carries on',run:t=>{if(t.N>=6){say('He listens, and treats you differently from then on')}else{say('He takes it badly');fx(t,{P:-2});t.f.toxic=1;drain(t,TOX,1,-1);t.pending.push({card:'W16',q:G.q+2})}}},
+ {l:'Ask for a transfer to another team',d:'You move: Perception starts again at 4, then −1',run:t=>toxicMove(t)},
+ {l:'Start looking for another job',d:'A headhunter card now; it carries on until you leave',run:t=>{dealNow(t,'M1');t.f.toxic=1;drain(t,TOX,1,-1);t.pending.push({card:'W16',q:G.q+2})}}]);
+card('W16','Office','Still under him','Six months on, nothing has changed with your boss. You are sleeping badly, and people at home have started to notice.',[
+ {l:'Report him to HR now',d:'With a Paper Trail: roll 3–6 and it stops; without: roll 5–6. Otherwise P −2',run:t=>{const need=t.flags['Paper Trail']?3:5;if(roll(t)>=need)toxicEnd(t,'This time HR acts, and it stops');else{say('HR does nothing');fx(t,{P:-2})}}},
+ {l:'Ask for a transfer',d:'You move: Perception starts again at 4, then −1',run:t=>toxicMove(t)},
+ {l:'Look for another job in earnest',d:'An interview next quarter',run:t=>{deal(t,'M8',G.q+1);say('Interview booked for next quarter')}},
+ {l:'Absorb it a while longer',d:'E −2, Family −1; it comes back again in two quarters',run:t=>{fx(t,{E:-2,fam:-1});t.pending.push({card:'W16',q:G.q+2})}}]);
+// Turning down a promotion
+function promoteNow(t){t.level=Math.min(t.level+1,LEVELS.length-1);fx(t,{B:1});say(`Promoted to ${LEVELS[t.level]}`);if(!t.locks.some(l=>l.label==='managing the team'))lock(t,1,-1,'managing the team')}
+card('W17','Office','The promotion up north','Head office wants you to take over the Kano depot team: one level up and more pay. It means moving north, or months of flying back and forth.',[
+ {l:'Take it and move',d:'Promoted, Pay +1; N −1 (you leave your network), Family −1 (−2 with a family)',run:t=>{promoteNow(t);fx(t,{N:-1,fam:t.married||t.kids?-2:-1})}},
+ {l:'Take it and commute every week',d:'Promoted, Pay +1; 2 energy every quarter for 4 quarters, Family −1',run:t=>{promoteNow(t);drain(t,'flying to Kano every week',2,4);fx(t,{fam:-1})}},
+ {l:'Turn it down',d:'P −1, Family +1; −1 at your next promotion panel',run:t=>{fx(t,{P:-1,fam:1});t.f.declined=1;say('Your boss accepts it, but will remember you said no')}},
+ {l:'Ask them to hold it for a year',d:'Network 6+: offered again in a year; otherwise a no: P −1 and −1 at your next promotion panel',run:t=>{if(t.N>=6){say('They agree to ask you again next year');t.pending.push({card:'W17',q:G.q+4})}else{say('They take that as a no');fx(t,{P:-1});t.f.declined=1}}}]);
+const OFFICE=['W15','W17','W1','W2','W3','W4','W5','W6','W7','W8','W9','W10','W11','W12','W13','W14','O1','O2','O3','O4','O5','O6','O7','O8','O10','O11','O12'];
 const WORLD=['K1','K2','K3','K4','K5','K6','K7','K8','R1','R2','R3','R5','R6','R7','F1','F2','F3','F4','F5','F6','F7','F8','F9','F10','F11','F12','F13','S1','M1','M4','M5','M9','M10','G3','G4','G5','G8','L1','L2','L3','L4','L5','L6','L7','L8','L9','L10','L11','L12','L13','L14'];
 
 /* ---------- echoes ---------- */
@@ -859,7 +881,7 @@ function drawFrom(kind,t){if(kind==='world'&&G.q%2===1){const own=(LIFEPOOL[t.li
  if(!d.length)d=G.decks[kind]=shuffle(pool);
  let i=d.findIndex(c=>!t.seen.includes(c)&&!t.pending.some(p=>p.card===c)&&okCard(c,t));if(i<0)i=d.findIndex(c=>okCard(c,t));if(i<0)i=0;
  const c=d.splice(i,1)[0];return c}
-function okCard(c,t){if(['K4','K7','R5','R6','M4'].includes(c)&&t.track!=='job')return false;if(['L14','F1'].includes(c)&&t.f.carSold)return false;if(c==='L8'&&(t.mode==='remote'||t.f.close))return false;if(['L7','L6'].includes(c)&&!t.married)return false;if(['L3','F3'].includes(c)&&!t.kids)return false;if(c==='G8'&&!t.ownBiz&&(t.tt.g||0)<2)return false;if(c==='W4'&&!['Engineering','Supply Chain'].includes(roleOf(t)))return false;if(c==='M10'&&t.exit)return false;if(c==='G8'&&t.track==='business')return false;if(['M5','M9','G4'].includes(c)&&t.track!=='job')return false;if(c==='L6'&&t.f.babied)return false;if(c==='W2'&&(t.mode||'office')==='office')return false;if(c==='W13'&&(t.mode||'office')!=='office')return false;if(c==='W14'&&(!t.kids||t.f.flexHours))return false;if((c==='W11'||c==='W12')&&t.level<2)return false;if(c==='K4'&&t.level<2)return false;if(c==='S1'&&(t.track!=='job'||t.flags.Sponsor||!freeLeaders('transactional').length))return false;return true}
+function okCard(c,t){if(c==='W15'&&(t.f.toxic||t.track!=='job'))return false;if(c==='W17'&&(t.track!=='job'||t.level>=4))return false;if(['K4','K7','R5','R6','M4'].includes(c)&&t.track!=='job')return false;if(['L14','F1'].includes(c)&&t.f.carSold)return false;if(c==='L8'&&(t.mode==='remote'||t.f.close))return false;if(['L7','L6'].includes(c)&&!t.married)return false;if(['L3','F3'].includes(c)&&!t.kids)return false;if(c==='G8'&&!t.ownBiz&&(t.tt.g||0)<2)return false;if(c==='W4'&&!['Engineering','Supply Chain'].includes(roleOf(t)))return false;if(c==='M10'&&t.exit)return false;if(c==='G8'&&t.track==='business')return false;if(['M5','M9','G4'].includes(c)&&t.track!=='job')return false;if(c==='L6'&&t.f.babied)return false;if(c==='W2'&&(t.mode||'office')==='office')return false;if(c==='W13'&&(t.mode||'office')!=='office')return false;if(c==='W14'&&(!t.kids||t.f.flexHours))return false;if((c==='W11'||c==='W12')&&t.level<2)return false;if(c==='K4'&&t.level<2)return false;if(c==='S1'&&(t.track!=='job'||t.flags.Sponsor||!freeLeaders('transactional').length))return false;return true}
 
 /* ---------- events for the debrief ---------- */
 const EVK=['TP','P','S','N','E','R','B','fam','fri'];
@@ -880,7 +902,7 @@ function applyTokens(t,k){OUT=[];t.tok=k;const job=t.track==='job'||t.track==='d
  if(k.r)fxw(t,`Rest & family ×${k.r}`,{E:2*k.r,fam:1});
  t.f.short=0;t.f.shortWhy='';t.log.push({q:G.q,text:'Tokens. '+OUT.map(x=>x.text).join('; ')});}
 function startCards(){G.teams.forEach(t=>{t.hand=[];const keep=[];
- const due=t.pending.filter(p=>p.q<=G.q);t.pending=t.pending.filter(p=>p.q>G.q);
+ const due=t.pending.filter(p=>p.q<=G.q&&!(p.card==='W16'&&(!t.f.toxic||t.track!=='job'))&&!(p.card==='W17'&&(t.track!=='job'||t.level>=4)));t.pending=t.pending.filter(p=>p.q>G.q);
  if(t.track==='job')t.hand.push({card:drawFrom('office',t),choice:null,out:[]});
  const worldDealt=due.find(p=>p.world);
  if(t.track==='fallow')t.hand.push({card:'M7',choice:null,out:[]});
@@ -952,10 +974,10 @@ function runAppraisal(){snap();const el=G.teams.filter(t=>t.track==='job');OUT=[
   if(x.rating==='Below')fallFromGrace(t,'a Below rating');if(x.rating==='Below'&&G.q<G.len){t.f.pip={q:G.q+1};deal(t,'P1',G.q+1);say('You will be on a performance improvement plan next quarter. HR will set out the targets')}
   t.appr.push({q:G.q,score:x.score,rating:x.rating,TP:t.TP,P:t.P,cut});ev(t,sn(t),'rating',x.rating,'',[],{TPv:t.TP,Pv:t.P,y:yr()});x.out=OUT;t.log.push({q:G.q,text:`Appraisal: ${x.rating} (${x.score}). `+OUT.map(o=>o.text).join('; ')})});
  G.appr={list:L,shown:0};G.step='appraisal';G.screen={mode:'reveal'};save();render()}
-function panelScore(t,pitch){const a=G.appr.list.find(x=>x.id===t.id);return t.S+t.N/2+(a.rating==='Exceeds'?3:1)+(+pitch||0)+(t.flags.Sponsor?2:0)+(t.cert?1:0)-(t.flags['Flight Risk']?2:0)-(t.flags['Burned Bridge']?1:0)-(t.mode==='remote'?1:0)+(t.broad?1:0)-(t.fallen?1:0)-(t.level>=4&&!t.broad?2:0)}
+function panelScore(t,pitch){const a=G.appr.list.find(x=>x.id===t.id);return t.S+t.N/2+(a.rating==='Exceeds'?3:1)+(+pitch||0)+(t.flags.Sponsor?2:0)+(t.cert?1:0)-(t.flags['Flight Risk']?2:0)-(t.flags['Burned Bridge']?1:0)-(t.f.declined?1:0)-(t.mode==='remote'?1:0)+(t.broad?1:0)-(t.fallen?1:0)-(t.level>=4&&!t.broad?2:0)}
 function decidePanel(){snap();const p=G.panel;const sc=p.list.map(id=>({t:T(id),s:panelScore(T(id),p.pitch[id])}));
  if(!sc.length){p.winner='none';save();render();return}
- sc.sort((a,b)=>b.s-a.s||(b.t.f.respected?1:0)-(a.t.f.respected?1:0)||b.t.N-a.t.N);const w=sc[0].t;OUT=[];const b0=sn(w);
+ sc.sort((a,b)=>b.s-a.s||(b.t.f.respected?1:0)-(a.t.f.respected?1:0)||b.t.N-a.t.N);const w=sc[0].t;sc.forEach(x=>x.t.f.declined=0);OUT=[];const b0=sn(w);
  w.level=Math.min(w.level+1,LEVELS.length-1);fx(w,{B:1});say(`Promoted to ${LEVELS[w.level]}`);
  G.teamLead=w.id;if(!w.locks.some(l=>l.label==='managing the team'))lock(w,1,-1,'managing the team')
  ev(w,b0,'promoted',LEVELS[w.level],'',OUT);sc.slice(1).forEach(x=>ev(x.t,sn(x.t),'passed',LEVELS[Math.min(x.t.level+1,LEVELS.length-1)]));
@@ -1125,7 +1147,7 @@ function apprHTML(){
  <div class="panel"><h3 style="margin-bottom:14px">Standings, with the hidden numbers</h3>${standHTML(true,false,false)}</div>
  <div class="bar"><button data-a="reveal" ${A.shown>=L.length?'disabled':''}>Reveal next${A.shown<L.length?': '+esc(T(rev[A.shown].id).name):''}</button>${OPEN()?'<button data-a="screenmode" data-m="stand">Show the standings</button>':''}<button class="pri" data-a="topanel">Go to the promotion panel</button></div>`}
 function panelHTML(){const p=G.panel;
- return `<h2>Promotion panel</h2><p class="lead">Shortlist: Exceeds, plus Meets with a backer. Score = Skill + Network/2 + rating (3 or 1) + pitch + backer 2 + certified 1 + broad experience 1 − Flight Risk 2 − grudge 1 − remote 1 − out of favour 1. For Head of Department, −2 without broad experience.</p>
+ return `<h2>Promotion panel</h2><p class="lead">Shortlist: Exceeds, plus Meets with a backer. Score = Skill + Network/2 + rating (3 or 1) + pitch + backer 2 + certified 1 + broad experience 1 − Flight Risk 2 − grudge 1 − turned down a promotion 1 − remote 1 − out of favour 1. For Head of Department, −2 without broad experience.</p>
  ${p.list.length?`<div class="scroll"><table><thead><tr><th>Player</th><th>Pitch</th><th class="n">Panel score</th></tr></thead><tbody>${p.list.map(id=>{const t=T(id);return `<tr><td>${esc(t.name)}</td><td><select data-p="${id}" ${p.winner?'disabled':''}>${[0,1,2,3].map(v=>`<option ${+p.pitch[id]===v?'selected':''}>${v}</option>`).join('')}</select></td><td class="n">${Math.round(panelScore(t,p.pitch[id])*10)/10}</td></tr>`}).join('')}</tbody></table></div>`:'<div class="empty">Nobody qualified for the panel.</div>'}
  ${p.winner&&p.winner!=='none'?`<div class="panel"><h3>${esc(T(p.winner).name)} is promoted to ${LEVELS[T(p.winner).level]}</h3></div>`:''}
  <div class="bar">${p.winner||!p.list.length?'':'<button class="pri" data-a="decide">Decide</button>'}<button data-a="screenmode" data-m="panel">Show on screen</button>${p.winner||!p.list.length?`<button class="pri" data-a="next">${G.q>=G.len?'Finish and score':'Start Q'+(G.q+1)}</button>`:''}</div>`}
@@ -1169,6 +1191,8 @@ function prompts(){const Q=[],ts=G.teams,nm=x=>x.name;
  const fell=ts.filter(x=>(x.ev||[]).some(e=>e.txt.some(y=>/cooled on you/i.test(y))));if(fell.length)Q.push(`${andList(fell.map(nm))} fell out of favour at some point. How quickly did the people around them change?`);
  const dev=ts.filter(x=>x.broad),day=ts.filter(x=>!x.broad&&x.track==='job');if(dev.length&&day.length)Q.push(`${andList(dev.map(nm))} invested in rotations or task forces; ${andList(day.map(nm))} did not. Did it show at promotion time, and was it worth the cost?`);
  const burn=ts.slice().sort((a,b)=>(b.burned||0)-(a.burned||0))[0];if(burn&&burn.burned>=2)Q.push(`${nm(burn)} burned out ${burn.burned} times. What was driving it, and who noticed?`);
+ const tox=ts.filter(x=>(x.seen||[]).includes('W15'));if(tox.length)Q.push(`${andList(tox.map(nm))} worked under a toxic boss. What did staying quiet cost, and what would you advise someone in that seat?`);
+ const dec=ts.filter(x=>(x.ev||[]).some(e=>e.title==='The promotion up north'&&/Turn it down|hold it/.test(e.opt||'')));if(dec.length)Q.push(`${andList(dec.map(nm))} said no to a promotion. Was it the right call for their goal?`);
  Q.push('Which decision would you make differently if you played again tomorrow, and why?');return Q.slice(0,5)}
 function knewHTML(t){const L=[];(t.fl||[]).forEach(x=>L.push(`Q${x.q}: marked as ${x.f==='Flight Risk'?'a flight risk':x.f==='Paper Trail'?'having a paper trail':'someone who burned a bridge'}. ${FLAGTXT[x.f]||''}`));if(t.f.allTalk)L.push(`At ${t.f.allTalk} appraisal${t.f.allTalk>1?'s':''}, the boss decided they talked more than they delivered and marked them down`);if(t.warnWhy)L.push(`A conduct warning for ${t.warnWhy} in Q${t.warnQ}`);if(t.fallen)L.push(`Ended the game out of favour (${t.fallen.why})`);
  return L.length?`<div class="panel"><h3>What management knew</h3><ul>${L.map(x=>`<li style="margin:6px 0">${esc(x)}</li>`).join('')}</ul></div>`:''}
