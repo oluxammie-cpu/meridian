@@ -21,6 +21,7 @@ h2{font-size:16px;margin:22px 0 8px;display:flex;justify-content:space-between;a
 .sent{background:#e9f7f0;color:var(--ok);border-radius:10px;padding:10px 12px;font-size:14px;margin-top:12px}
 ul{padding-left:18px;margin:6px 0;font-size:14px;line-height:1.5}
 .wait{text-align:center;color:var(--mut);margin-top:30vh;font-size:15px}
+.names{display:grid;gap:8px;margin-top:18px}.names button{display:flex;justify-content:space-between;align-items:center;padding:16px 18px;border-radius:12px;border:1px solid var(--line);background:#fff;font-size:18px;font-weight:600;color:var(--ink);text-align:left}.names button:disabled{opacity:.45}.names small{font-size:13px;font-weight:400;color:var(--mut)}
 .off{background:#fdecea;color:#a1361f;font-size:13px;padding:8px 18px}
 </style></head><body>
 <header><span class="brand"><svg width="30" height="19" viewBox="0 0 100 64"><path d="M4 58H96" stroke="#f4efe4" stroke-width="4" stroke-linecap="round"/><path d="M50 22A36 36 0 0 1 86 58" fill="none" stroke="#f4efe4" stroke-width="3.5" stroke-linecap="round" opacity=".32"/><path d="M14 58A36 36 0 0 1 50 22" fill="none" stroke="#f4efe4" stroke-width="4" stroke-linecap="round"/><circle cx="50" cy="22" r="9" fill="#e8a93c"/></svg>MERIDIAN</span><span class="q" id="q"></span></header>
@@ -28,21 +29,25 @@ ul{padding-left:18px;margin:6px 0;font-size:14px;line-height:1.5}
 <main id="app"><p class="wait">Connecting to the game…</p></main>
 <script>
 (()=>{
-const P=new URLSearchParams(location.search),SECRET=P.get('s')||'';
+const P=new URLSearchParams(location.search),JOIN=(P.get('j')||'').toUpperCase();
+const ls=(k,v)=>{try{if(v===undefined)return localStorage.getItem(k);if(v===null)localStorage.removeItem(k);else localStorage.setItem(k,v)}catch(e){return null}};
+let DEV=ls('meridian-device');if(!DEV){DEV=Array.from(crypto.getRandomValues(new Uint8Array(12)),b=>b.toString(16).padStart(2,'0')).join('');ls('meridian-device',DEV)}
+let SECRET=P.get('s')||(JOIN?ls('meridian-seat-'+JOIN)||'':''),roster=null,joinMsg='';
 const API=P.get('api')||'https://fhguzgtaxhytqftjprzq.supabase.co',KEY='sb_publishable_X4Id3R3vcpIXI7SlTVIUWg_fq49x93Q';
 const ACT=[['d','Deliver'],['s','Be Seen'],['l','Learn'],['n','Network'],['g','Side Gig'],['r','Rest & family']];
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 let S=null,plan={},planQ=null,sent=false,lastJ='';
 async function rpc(fn,args){const r=await fetch(`${API}/rest/v1/rpc/${fn}`,{method:'POST',headers:{apikey:KEY,Authorization:`Bearer ${KEY}`,'Content-Type':'application/json'},body:JSON.stringify(args)});if(!r.ok)throw new Error(r.status);return r.json()}
-async function poll(){if(!SECRET){render();return}
+async function poll(){if(!SECRET){if(JOIN){try{roster=await rpc('meridian_roster',{p_code:JOIN});document.getElementById('off').hidden=true}catch(e){document.getElementById('off').hidden=false}}render();return}
  try{const d=await rpc('meridian_seat',{p_secret:SECRET});document.getElementById('off').hidden=true;
-  if(!d){S=null;render();return}
+  if(!d){if(JOIN){ls('meridian-seat-'+JOIN,null);SECRET='';S=null;lastJ='';return poll()}S=null;render();return}
   const j=JSON.stringify(d);if(j===lastJ)return;lastJ=j;const v=d.view||{};
   if(planQ!==v.q){planQ=v.q;sent=!!(d.done&&d.plan_q===v.q);plan=sent?{...d.plan}:{}}
   S=d;render()}catch(e){document.getElementById('off').hidden=false}}
 const used=()=>Object.values(plan).reduce((a,b)=>a+b,0);
 function render(){const a=document.getElementById('app');
- if(!SECRET){a.innerHTML='<p class="wait">Scan the code on the facilitator’s laptop to open your screen.</p>';return}
+ if(!SECRET&&JOIN){a.innerHTML=roster&&roster.length?`<h1>Who are you?</h1><p class="sub">Tap your own name. Once you do, this name opens only on this phone.</p>${joinMsg?`<p class="tip">${esc(joinMsg)}</p>`:''}<div class="names">${roster.map(r=>`<button data-seat="${esc(r.seat)}" ${r.taken?'disabled':''}>${esc(r.name)}${r.taken?'<small>Taken</small>':''}</button>`).join('')}</div>`:'<p class="wait">Waiting for the facilitator to start the game…</p>';return}
+ if(!SECRET){a.innerHTML='<p class="wait">Scan the code on the big screen to join the game.</p>';return}
  if(!S||!S.view){a.innerHTML='<p class="wait">This code isn’t linked to a game yet. Ask the facilitator.</p>';return}
  const v=S.view;document.getElementById('q').textContent=v.ended?'Final':`Quarter ${v.q}`;
  let h=`<h1>${esc(v.name)}</h1><p class="sub">${esc(v.role)} · ${esc(v.level)}${v.track?' · '+esc(v.track):''} · Goal: <b>${esc(v.goal)}</b></p>
@@ -58,7 +63,9 @@ function render(){const a=document.getElementById('app');
  if((v.mine||[]).length)h+=`<h2>This quarter</h2><ul>${v.mine.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`;
  if(v.ended)h+=`<p class="note" style="margin-top:18px">The game is over. Watch the debrief on the big screen.</p>`;
  a.innerHTML=h}
-document.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b||!S)return;
+document.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;
+ if(b.dataset.seat){b.disabled=true;try{const sec=await rpc('meridian_claim',{p_code:JOIN,p_seat:b.dataset.seat,p_device:DEV});if(sec){SECRET=sec;ls('meridian-seat-'+JOIN,sec);joinMsg='';lastJ='';poll()}else{joinMsg='Someone has already taken that name. If it is yours, ask the facilitator to release it.';poll()}}catch(err){joinMsg='Could not connect. Try again.';render()}return}
+ if(!S)return;
  if(b.dataset.k){const k=b.dataset.k,d=+b.dataset.d;if(d>0&&used()>=S.view.avail)return;plan[k]=Math.max(0,(plan[k]||0)+d);if(!plan[k])delete plan[k];sent=false;render();return}
  if(b.id==='send'){b.disabled=true;try{const ok=await rpc('meridian_submit',{p_secret:SECRET,p_q:S.view.q,p_plan:plan});sent=!!ok;if(!ok)alert('That plan was not accepted. The quarter may have moved on.')}catch(err){alert('Could not send. Check your connection and try again.')}render()}});
 poll();setInterval(poll,3000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)poll()});
