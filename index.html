@@ -43,6 +43,7 @@ button.pri{background:var(--cob);color:#fff;border-color:var(--cob)}button.pri:h
 button:disabled{opacity:.4;cursor:not-allowed}
 select,input{border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:8px 10px;min-height:40px;font-size:15px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.opt.pend{outline:2px dashed #1d3fd6;outline-offset:-2px}.pvc{border:1px solid #e3e5ee;border-radius:12px;padding:12px 14px;margin:12px 0 0}.pvc .dk{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#6b7086}.pvc h3{margin:2px 0 4px}.pvc p{margin:0 0 8px}
 </style>
 </head>
 <body>
@@ -278,15 +279,15 @@ const secretGen=()=>Array.from(crypto.getRandomValues(new Uint8Array(12)),b=>b.t
 function seatView(t){const A=G.appr&&G.appr.list.find(x=>x.id===t.id),cl=G.close&&G.close.rep.find(r=>r.id===t.id);
  return {q:G.q,step:G.step,ended:!!G.ended,name:t.name,role:roleOf(t),level:LEVELS[t.level],track:TRACK[t.track]||'',goal:t.goal,goalTxt:GOALTXT[t.goal],
   st:[['Skill',t.S],['Network',t.N],['Energy',`${t.E}/${t.maxE}`],['Cash',t.R],['Pay',t.B],['Bills',t.obligs.length],['Family',t.fam??3],['Friends',t.fri??3]],
-  avail:avail(t),committed:tokWhy(t),needs:needs(t),canPlan:G.step==='tokens'&&!G.ended,fallow:t.track==='fallow',
+  avail:avail(t),committed:tokWhy(t),cards:G.step==='cards'&&!G.ended?t.hand.map((h,i)=>{const c=C[h.card];return {i,card:h.card,deck:c.deck,title:ctitle(c,t),text:ctext(c,t),choice:h.choice||null,opts:c.opts.map(o=>({k:o.k,l:o.l,ok:!o.when||!!o.when(t)}))}}):[],locked:!!G.locked,needs:needs(t),canPlan:G.step==='tokens'&&!G.ended,fallow:t.track==='fallow',
   plate:[t.proj?(t.proj.kind==='skill'?`Project review in Q${t.proj.review}`:`Board project review in Q${t.proj.review}`):'',t.dev?devLine(t):'',t.sponsor?`Backed by ${t.sponsor.split(',')[0]}`:''].filter(Boolean),
   mine:[...t.hand.filter(h=>h.choice).map(h=>`${C[h.card].title}: ${h.out.filter(x=>x.pub).map(x=>x.text).join('; ')||'no change'}`),...(cl?[`End of quarter: ${cl.out.filter(x=>x.pub).map(x=>x.text).join('; ')||'no change'}`]:[]),...(A?[`Your rating: ${A.rating}`]:[])]}}
 let cloudT=null,cloudLast='',cloudBusy=false;
 function cloudSoon(){if(!G||!G.cloud||isScreen())return;scrLast=scrLast;clearTimeout(cloudT);cloudT=setTimeout(cloudPush,700)}
-function screenState(){const s=JSON.parse(JSON.stringify(G));['cloud','decks','echoes','log','tk','setup','phoneErr'].forEach(k=>delete s[k]);
+function screenState(){const s=JSON.parse(JSON.stringify(G));s.decided=decidedMap();['cloud','decks','echoes','log','tk','setup','phoneErr','picks'].forEach(k=>delete s[k]);
  const hide=!s.ended&&s.info!=='open';
  (s.teams||[]).forEach(t=>{['log','seen','pending','secret','blocked','fl','warnWhy'].forEach(k=>delete t[k]);
-  t.hand=(t.hand||[]).map(h=>({card:h.card,choice:h.choice,out:(h.out||[]).filter(x=>x.pub)}));
+  t.hand=(t.hand||[]).map(h=>hide&&PRIV(C[h.card])?{card:'',choice:null,out:[]}:({card:h.card,choice:h.choice,out:(h.out||[]).filter(x=>x.pub)}));
   if(!s.ended){t.TP=0;t.P=0;(t.hist||[]).forEach(h=>{h.TP=0;h.P=0});t.ev=(t.ev||[]).map(e=>({q:e.q,kind:e.kind,title:e.title,lost:e.lost}))}
   if(hide){t.flags={};t.f={};delete t.star;delete t.fallen;delete t.sponsor;delete t.sponsorKind;t.obligs=[];t.R=0;t.B=0;t.E=0;t.fam=0;t.fri=0;t.S=0;t.N=0;t.drains=[];t.locks=[]}});
  if(s.close&&s.close.rep)s.close.rep=s.close.rep.map(r=>({id:r.id,out:(r.out||[]).filter(x=>x.pub)}));
@@ -296,7 +297,7 @@ let scrLast='';
 async function cloudPush(){if(!G.cloud||cloudBusy)return;if(G.screenCode){const st=JSON.stringify(screenState());if(st!==scrLast){try{await rpc('meridian_screen_publish',{p_game:G.cloud.id,p_key:G.cloud.key,p_code:G.screenCode,p_state:JSON.parse(st)});scrLast=st}catch(e){}}}if(!G.teams.length||!G.teams[0].secret)return;const seats=G.teams.map(t=>({seat:t.id,secret:t.secret,view:seatView(t)}));const j=JSON.stringify(seats);if(j===cloudLast)return;cloudBusy=true;
  try{await rpc('meridian_publish',{p_game:G.cloud.id,p_key:G.cloud.key,p_seats:seats});cloudLast=j;G.cloud.ok=1}catch(e){G.cloud.ok=0}cloudBusy=false;if(!isScreen())setNet()}
 async function cloudPull(){if(!G||!G.cloud||isScreen()||!G.phones||G.ended)return;try{const rows=await rpc('meridian_pull',{p_game:G.cloud.id,p_key:G.cloud.key});let ch=0;G.tkDone=G.tkDone||{};
- G.joined=G.joined||{};rows.forEach(r=>{const t=T(r.seat);if(t&&!!r.joined!==!!G.joined[t.id]){G.joined[t.id]=!!r.joined;ch=1}if(!t||!r.done||r.plan_q!==G.q||!r.plan)return;const k=JSON.stringify(r.plan);if(G.step==='tokens'&&(JSON.stringify(G.tk[t.id]||{})!==k||!G.tkDone[t.id])){G.tk[t.id]=r.plan;G.tkDone[t.id]=1;ch=1}});G.cloud.ok=1;if(ch){save();render()}else setNet()}catch(e){G.cloud.ok=0;setNet()}}
+ G.joined=G.joined||{};rows.forEach(r=>{const t=T(r.seat);if(t&&!!r.joined!==!!G.joined[t.id]){G.joined[t.id]=!!r.joined;ch=1}if(t&&G.step==='cards'&&r.picks_q===G.q&&Array.isArray(r.picks)){const old=(G.picks||{})[t.id]||{},m={...old};r.picks.forEach(p=>{const h=t.hand[p.i];if(h&&h.card===p.card&&!h.choice)m[p.i]=p.k});if(JSON.stringify(m)!==JSON.stringify(old)){(G.picks=G.picks||{})[t.id]=m;ch=1}}if(!t||!r.done||r.plan_q!==G.q||!r.plan)return;const k=JSON.stringify(r.plan);if(G.step==='tokens'&&(JSON.stringify(G.tk[t.id]||{})!==k||!G.tkDone[t.id])){G.tk[t.id]=r.plan;G.tkDone[t.id]=1;ch=1}});G.cloud.ok=1;if(ch){save();render()}else setNet()}catch(e){G.cloud.ok=0;setNet()}}
 function setNet(){const e=document.getElementById('net');if(e&&G.cloud)e.className='net '+(G.cloud.ok?'on':'off')}
 setInterval(cloudPull,3000);
 async function ensureCloud(){if(G.cloud&&G.cloud.id)return true;const g=await rpc('meridian_new_game',{});G.cloud={id:g.id,key:g.key,ok:1};return true}
@@ -330,9 +331,12 @@ const ROLECARDS={Sales:['RS1','RS2','RS3'],Finance:['RF1','RF2','RF3'],Engineeri
 const LIFEPOOL={'Single, supporting family':['F9','F5','F13','L4','F10','L10','L2'],'Married with school-age children':['L3','F3','F4','L7','L8','L2','F13'],'Side business owner':['G8','F12','F6','K6','L12'],'Sole earner, extended household':['F9','F5','F13','F4','L11','L12','F6']};
 const lifeKey=t=>t.married&&t.kids?'family':t.married?'married':'single';
 const OPEN=()=>G&&G.info==='open';
+const PRIV=c=>!!c&&!OPEN()&&(c.deck==='Life'||c.deck==='Market');
+function decidedMap(){const pk=G.picks||{},m={};(G.teams||[]).forEach(t=>{m[t.id]=t.hand.every((h,i)=>h.choice||(pk[t.id]||{})[i])});return m}
 const MARK=(w,ink='currentColor',sun='#e8a93c')=>`<svg class="mark" width="${w}" height="${Math.round(w*.64)}" viewBox="0 0 100 64" aria-hidden="true"><path class="hz" d="M4 58H96" stroke="${ink}" stroke-width="2.4" stroke-linecap="round" pathLength="100"/><path class="rest" d="M50 22A36 36 0 0 1 86 58" fill="none" stroke="${ink}" stroke-width="2.2" stroke-linecap="round" opacity=".32" pathLength="100"/><path class="climb" d="M14 58A36 36 0 0 1 50 22" fill="none" stroke="${ink}" stroke-width="2.6" stroke-linecap="round" pathLength="100"/><circle class="sun" cx="50" cy="22" r="6.5" fill="${sun}"/></svg>`;
 const BRAND=(w)=>`<span class="brand">${MARK(w)}<span>MERIDIAN</span></span>`;
 const roleOf=t=>t.dev&&t.dev.kind==='rot'?t.dev.fn:t.role;
+const ctitle=(c,t)=>(c.byLifeTitle&&t&&c.byLifeTitle[lifeKey(t)])||c.title;
 const ctext=(c,t)=>(c.byRole&&t&&c.byRole[roleOf(t)])||(c.byLife&&t&&c.byLife[lifeKey(t)])||c.text;
 const LUCK={project:[['the vendor delivered three months late','the budget was frozen halfway through','your best team member resigned','the MD changed the scope twice'],['a supplier came through early','the MD threw his weight behind it','a colleague from another team stepped in','the market moved your way']],
  target:[['a competitor slashed prices','fuel scarcity hit distribution for a month','the naira fell and costs jumped'],['a big order landed in the last week','a competitor ran out of stock','the market picked up']],
@@ -806,7 +810,7 @@ card('RH3','Office','Payroll is wrong','Last month’s payroll overpaid 40 peopl
  {l:'Recover it all next month',d:'TP +1, N −2 (the floor is angry)',run:t=>fx(t,{TP:1,N:-2})},
  {l:'Recover it over three months',d:'N −1',run:t=>fx(t,{N:-1})},
  {l:'Write it off quietly',d:'N +1; in two quarters, roll 1–2: a conduct warning',run:t=>{fx(t,{N:1});queue(t,G.q+2,'audit',{what:'the payroll write-off',p:2})}}]);
-C.F4.byLife={single:'Your younger brother has lost his job, and he has nobody else to turn to.'};
+C.F4.byLifeTitle={single:'Your brother loses his job'};C.F4.byLife={single:'Your younger brother has lost his job, and he has nobody else to turn to.'};
 C.L4.byLife={married:'Your younger sibling is getting married, and the family expects you to carry a good part of the cost. How big a contribution do you make?',family:'Your younger sibling is getting married, and the family expects you to carry a good part of the cost. How big a contribution do you make?'};
 C.O4.byRole={Sales:'Your new sales target is 40% above last year, with the same team and the same budget. Everyone knows it’s unrealistic. What do you do?',Finance:'You have been told to find 40% more cost savings than last year, with the same team and the same budget. Everyone knows it’s unrealistic. What do you do?',Engineering:'Your plant uptime target has gone from 85% to 95%, with the same team, the same old machines and no new budget. What do you do?','Supply Chain':'You have been told to cut delivery times by 40%, with the same trucks, the same team and the same budget. What do you do?',HR:'You have been told to fill twice as many vacancies as last year, with the same team and the same budget. Everyone knows it’s unrealistic. What do you do?'};
 // Toxic boss: the cost builds until something changes
@@ -916,8 +920,8 @@ function startCards(){G.teams.forEach(t=>{t.hand=[];const keep=[];
  if(t.hand.some(h=>h.card==='D0'))t.f.devY=yr();
  t.hand.forEach(h=>t.seen.push(h.card));
  if(t.hand.some(h=>h.card==='L6'))t.f.babied=1;
- });G.step='cards'}
-function choose(tid,hi,k){snap();const t=T(tid),h=t.hand[hi],c=C[h.card],o=c.opts.find(x=>x.k===k);OUT=[];const b0=sn(t);
+ });G.step='cards';G.picks={};G.rv=null;G.rvAt=0;G.locked=0}
+function choose(tid,hi,k,batch){if(!batch)snap();const t=T(tid),h=t.hand[hi],c=C[h.card],o=c.opts.find(x=>x.k===k);OUT=[];const b0=sn(t);
  c.opts.forEach(x=>{if(x.when&&!x.when(t))t.blocked.push({q:G.q,card:c.title,opt:x.l,why:typeof x.why==='function'?x.why(t):(x.why||'')})});
  o.run(t);if(c.deck==='Life'&&h.card!=='X1'&&((b0.fam??3)<=1||(b0.fri??3)<=1)){say('With nobody to lean on, this takes more out of you');fx(t,{E:-1})}
  if(c.id==='L14'&&t.role==='Supply Chain')fx(t,{TP:-1});
@@ -925,7 +929,9 @@ function choose(tid,hi,k){snap();const t=T(tid),h=t.hand[hi],c=C[h.card],o=c.opt
  {const m=(o.d||'').match(/\b(N|S|Network|Skill)\s*(?:≥|of)\s*(\d+)/);if(m){const k=/^N/.test(m[1])?'N':'S';say(`${k==='N'?'Network':'Skill'} needed: ${m[2]}; you had ${b0[k]}`,false)}}
  ev(t,b0,'card',c.title,o.l,OUT);
  h.choice=k;h.out=OUT;if(h.card==='X1')t.crisis=t.hand.some(x=>x.card==='X1'&&!x.choice);t.log.push({q:G.q,text:`${c.title}: ${o.l}. `+OUT.map(x=>x.text).join('; ')});
- G.screen={mode:'card',team:tid,hi};save();render()}
+ if(G.picks&&G.picks[tid])delete G.picks[tid][hi];if(batch)return;if(!PRIV(c))G.screen={mode:'card',team:tid,hi};save();render()}
+function lockPicks(){snap();G.teams.forEach(t=>{const p=(G.picks||{})[t.id]||{};t.hand.forEach((h,i)=>{const k=p[i];if(h.choice||!k)return;const o=C[h.card].opts.find(x=>x.k===k);if(o&&(!o.when||o.when(t)))choose(t.id,i,k,1)})});
+ G.rv=[];G.teams.forEach(t=>t.hand.forEach((h,i)=>{if(h.choice&&!PRIV(C[h.card]))G.rv.push([t.id,i])}));G.rvAt=Math.min(G.rvAt||0,G.rv.length);G.locked=1;G.screen={mode:'decide'};save();render()}
 function award(){snap();const r=G.room;const sc=G.teams.filter(t=>r.in[t.id]).map(t=>({t,s:(+r.pitch[t.id]||0)+t.P+t.N+(+r.end[t.id]||0)-(t.fallen?2:0)}));
  if(!sc.length){r.winner='none';save();render();return}
  sc.sort((a,b)=>b.s-a.s||b.t.N-a.t.N);const w=sc[0].t;OUT=[];const b0=sn(w);C[roomFor(G.q).card].opts[0].run(w);ev(w,b0,'won',roomFor(G.q).title,'',OUT);sc.slice(1).forEach(x=>ev(x.t,sn(x.t),'lostpitch',roomFor(G.q).title));
@@ -1042,7 +1048,7 @@ function planHTML(t){const k=G.tk[t.id]||{},av=avail(t),used=Object.values(k).re
  <div class="plan">${ACT.map(a=>`<div><b>${a[0]==='d'&&t.track==='fallow'?'Job search':a[1]}</b><span class="stp"><button data-a="pvtk" data-t="${t.id}" data-k="${a[0]}" data-d="-1" ${!(k[a[0]]>0)?'disabled':''} aria-label="less">−</button><i>${k[a[0]]||0}</i><button data-a="pvtk" data-t="${t.id}" data-k="${a[0]}" data-d="1" ${used>=av?'disabled':''} aria-label="more">+</button></span></div>`).join('')}</div>
  <button class="pri done" data-a="pvdone" data-t="${t.id}" ${used<av?'disabled':''}>Done</button>`}
 function pvHTML(id){const plan=G.step==='tokens',dn=G.tkDone||{};
- const pick=`<div class="pick">${G.teams.map(x=>`<button data-a="priv" data-t="${x.id}" class="${x.id===id?'on':''}" style="--pc:${pc(x)}">${esc(x.name)}${plan&&dn[x.id]?' ✓':''}</button>`).join('')}<span style="flex:1"></span>${id?'<button class="pri" data-a="priv">Hide</button>':'<button data-a="close">Facilitator</button>'}</div>`;
+ const pick=`<div class="pick">${G.teams.map(x=>`<button data-a="priv" data-t="${x.id}" class="${x.id===id?'on':''}" style="--pc:${pc(x)}">${esc(x.name)}${plan&&dn[x.id]||G.step==='cards'&&decidedMap()[x.id]?' ✓':''}</button>`).join('')}<span style="flex:1"></span>${id?'<button class="pri" data-a="priv">Hide</button>':'<button data-a="close">Facilitator</button>'}</div>`;
  if(!id){const left=G.teams.filter(x=>!dn[x.id]);return `<div class="pv">${pick}<p class="intro">${plan&&!left.length?'Everyone has planned. Hand the laptop back to the facilitator.':'Tap your name. Only you should be looking.'}</p></div>`}
  const t=T(id),A=G.appr&&G.appr.list.find(x=>x.id===id),cl=G.close&&G.close.rep.find(r=>r.id===id);
  const mine=[...t.hand.filter(h=>h.choice).map(h=>`${C[h.card].title}: ${h.out.filter(x=>x.pub).map(x=>x.text).join('; ')||'no change'}`),...(cl?[`End of quarter: ${cl.out.filter(x=>x.pub).map(x=>x.text).join('; ')||'no change'}`]:[]),...(A?[`Your rating: ${A.rating}`]:[])];
@@ -1052,8 +1058,10 @@ function pvHTML(id){const plan=G.step==='tokens',dn=G.tkDone||{};
  return `<div class="pv">${pick}${qr}<div class="hd"><h2 class="gf">${esc(t.name)}</h2><span>${esc(roleOf(t))} · ${LEVELS[t.level]}${TRACK[t.track]?' · '+TRACK[t.track]:''} · Goal: <b>${t.goal}</b></span></div>
  <div class="g">${st.map(x=>`<span>${x[0]} <b>${x[1]}</b></span>`).join('')}</div>
  ${plate.length?`<p class="pl">${esc(plate.join(' · '))}</p>`:''}
- ${plan?planHTML(t):''}
+ ${plan?planHTML(t):''}${G.step==='cards'?pvCards(t):''}
  ${mine.length?`<ul class="mine">${mine.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:''}</div>`}
+function pvCards(t){const pk=(G.picks||{})[t.id]||{};const open=t.hand.map((h,i)=>[h,i]).filter(([h])=>!h.choice);if(!open.length)return '';
+ return open.map(([h,i])=>{const c=C[h.card];return `<div class="pvc"><span class="dk">${c.deck}</span><h3>${esc(ctitle(c,t))}</h3><p>${esc(ctext(c,t))}</p><div class="opts">${c.opts.map(o=>{const ok=!o.when||o.when(t);return `<button class="opt ${pk[i]===o.k?'picked':''}" data-a="pvpick" data-t="${t.id}" data-h="${i}" data-k="${o.k}" ${ok?'':'disabled'}><b>${o.k}</b><span>${esc(o.l)}${ok?'':'<small class="no">Not open to you. The debrief will show why.</small>'}</span></button>`}).join('')}</div></div>`}).join('')+`<p class="pl">${open.every(([h,i])=>pk[i])?'Your choices are in. You can change them until the facilitator locks them.':'Pick one option on each card.'}</p>`}
 function sheetHTML(t){const tw=tokWhy(t);
  return `<div class="sheet"><div class="sidehd"><h3 class="gf">${esc(t.name)}</h3><span class="tag">${esc(t.role)} · ${LEVELS[t.level]}${TRACK[t.track]?' · '+TRACK[t.track]:''}</span></div>
  <p class="why" style="margin:4px 0 0">${esc(t.life)} · Secret goal: <b>${t.goal}</b></p>
@@ -1096,7 +1104,9 @@ function mainHTML(){
   return `<tr><td><b>${esc(t.name)}</b>${tokWhy(t).length?`<div class="why">${esc(tokWhy(t).join(' · '))}</div>`:''}</td><td class="n"><b>${av-used}</b>/${av}</td>${ACT.map(a=>`<td><span class="stp"><button data-a="tk" data-t="${t.id}" data-k="${a[0]}" data-d="-1" aria-label="less">−</button><span>${k[a[0]]||0}</span><button data-a="tk" data-t="${t.id}" data-k="${a[0]}" data-d="1" aria-label="more" ${used>=av?'disabled':''}>+</button></span></td>`).join('')}</tr>`}).join('')}</tbody></table></div>
  <div class="bar"><button class="pri" data-a="applytk">Apply tokens and deal cards</button></div>`}
  if(G.step==='cards'){const open=G.teams.reduce((a,t)=>a+t.hand.filter(h=>!h.choice).length,0);
-  return `<h2>Cards</h2><p class="lead">Show each card on screen, let the player decide, then record the choice.</p><div class="grid2">${G.teams.flatMap(t=>t.hand.map((h,i)=>cardPanel(t,h,i))).join('')||'<div class="empty">No cards this quarter.</div>'}</div>
+  const dm=decidedMap(),need=G.teams.filter(t=>t.hand.some(h=>!h.choice)),dec=need.filter(t=>dm[t.id]).length,anyPk=G.teams.some(t=>Object.keys((G.picks||{})[t.id]||{}).length),rv=G.rv||[],at=G.rvAt||0;
+  return `<h2>Cards</h2><p class="lead">${G.phones&&G.cloud?'Players choose on their phones':'Players choose in Player view, one at a time'}. Lock the choices when everyone is in, then take the work cards through the screen. Life and market cards stay private until the debrief. You can still record a choice here for anyone.</p>
+  <div class="bar" style="margin:0 0 14px">${open?`<button class="pri" data-a="lock" ${anyPk?'':'disabled'}>Lock choices · ${dec} of ${need.length} decided</button>`:''}${rv.length?`<button ${open?'':'class="pri"'} data-a="rvnext" ${at>=rv.length?'disabled':''}>${at>=rv.length?'All work cards shown':`Next card on screen · ${at+1} of ${rv.length}`}</button>`:''}</div><div class="grid2">${G.teams.flatMap(t=>t.hand.map((h,i)=>cardPanel(t,h,i))).join('')||'<div class="empty">No cards this quarter.</div>'}</div>
   <div class="bar"><button class="pri" data-a="toroom" ${open?'disabled':''}>${open?`${open} card${open>1?'s':''} still open`:'Go to the pitch'}</button></div>`}
  if(G.step==='room')return roomHTML();
  if(G.step==='close')return closeHTML();
@@ -1104,8 +1114,8 @@ function mainHTML(){
  if(G.step==='panel')return panelHTML();
  if(G.step==='end')return endHTML();
  return ''}
-function cardPanel(t,h,i){const c=C[h.card];return `<div class="panel"><span class="tag cob">${esc(t.name)}</span><span class="tag">${c.deck} · ${c.id.replace('X','')}</span><h3 style="margin-top:8px">${esc(c.title)}</h3><p style="margin:4px 0 0">${esc(ctext(c,t))}</p>
- <div class="opts">${c.opts.map(o=>{const ok=!o.when||o.when(t);return `<button class="opt ${h.choice===o.k?'picked':''}" data-a="choose" data-t="${t.id}" data-h="${i}" data-k="${o.k}" ${h.choice||!ok?'disabled':''}><b>${o.k}</b><span>${esc(o.l)}<small>${esc(o.d)}</small>${!ok&&!h.choice?`<small class="no">Not open: ${esc(typeof o.why==='function'?o.why(t):(o.why||''))}</small>`:''}</span></button>`}).join('')}</div>
+function cardPanel(t,h,i){const c=C[h.card],pk=((G.picks||{})[t.id]||{})[i];return `<div class="panel"><span class="tag cob">${esc(t.name)}</span><span class="tag">${c.deck} · ${c.id.replace('X','')}</span>${PRIV(c)?'<span class="tag">Private</span>':''}<h3 style="margin-top:8px">${esc(ctitle(c,t))}</h3><p style="margin:4px 0 0">${esc(ctext(c,t))}</p>
+ <div class="opts">${c.opts.map(o=>{const ok=!o.when||o.when(t);return `<button class="opt ${h.choice===o.k?'picked':''} ${!h.choice&&pk===o.k?'pend':''}" data-a="choose" data-t="${t.id}" data-h="${i}" data-k="${o.k}" ${h.choice||!ok?'disabled':''}><b>${o.k}</b><span>${esc(o.l)}<small>${esc(o.d)}</small>${!ok&&!h.choice?`<small class="no">Not open: ${esc(typeof o.why==='function'?o.why(t):(o.why||''))}</small>`:''}</span></button>`}).join('')}</div>
  ${h.choice?`<div class="res"><em>Outcome:</em> ${esc(h.out.map(x=>x.text).join('; ')||'No change')}</div>`:''}
  <div class="bar" style="margin:10px 0 0"><button data-a="show" data-t="${t.id}" data-h="${i}">Show on screen</button></div></div>`}
 function backerHTML(){const q=G.teams.filter(qualified),nq=G.teams.filter(t=>t.track==='job'&&!t.flags.Sponsor&&!qualified(t)),have=G.teams.filter(t=>t.flags.Sponsor);G.bk=G.bk||{};
@@ -1231,9 +1241,9 @@ function screenHTML(){const s=G.screen||{mode:'board'};const R=roomFor(G.q);
  const exit=isTV()?'':'<button class="exitbtn" data-a="leave">Facilitator view</button>';
  const wrap=b=>`<div class="scr th-${G.theme||'navy'}">${top}${b}${exit}</div>`;
  if(G.step==='setup'){const go=fresh('intro','1');return `<div class="scr th-${G.theme||'navy'}"><div class="intro ${go?'go':'done'}">${[[12,18,1.1],[82,22,1.35],[26,70,1.6],[70,76,1.8],[50,10,2.05],[90,58,2.3],[8,48,2.5]].map(([x,y,d])=>`<i class="flash" style="left:${x}%;top:${y}%;animation-delay:${d}s"></i>`).join('')}<div class="lockup">${MARK(260)}<h1>MERIDIAN</h1><p class="co">Meridian Consumer Goods · Lagos</p><p class="seat">Please take your seats. Quarter 1 starts shortly.</p></div></div>${exit}</div>`}
- if(s.mode==='card'){const t=T(s.team),h=t&&t.hand[s.hi];if(h){const c=C[h.card];const nc=fresh('card',s.team+':'+s.hi+':'+h.card),nch=fresh('choice',s.team+':'+s.hi+':'+(h.choice||''));
+ if(s.mode==='card'){const t=T(s.team),h=t&&t.hand[s.hi];if(h&&C[h.card]){const c=C[h.card];const nc=fresh('card',s.team+':'+s.hi+':'+h.card),nch=fresh('choice',s.team+':'+s.hi+':'+(h.choice||''));
   const pub=h.out.filter(x=>x.pub&&(OPEN()||!x.stat)).map(x=>x.text).join(' \u00b7 ');
-  return wrap(`<div class="stage" style="--pc:${pc(t)}"><div class="gcard ${c.deck} ${nc?'deal':''}"><div class="hd"><span>${c.deck.toUpperCase()}</span>${ICON[c.deck]||''}</div><div class="bd"><h2>${esc(c.title)}</h2><p>${esc(ctext(c,t))}</p></div><div class="ft">${c.id.replace('X','')}</div></div>
+  return wrap(`<div class="stage" style="--pc:${pc(t)}"><div class="gcard ${c.deck} ${nc?'deal':''}"><div class="hd"><span>${c.deck.toUpperCase()}</span>${ICON[c.deck]||''}</div><div class="bd"><h2>${esc(ctitle(c,t))}</h2><p>${esc(ctext(c,t))}</p></div><div class="ft">${c.id.replace('X','')}</div></div>
   <div class="sidep"><div class="move">${av(t,46)}<span>${esc(t.name)}\u2019s move</span></div><div class="ch ${h.choice?'made':''}">${c.opts.map(o=>{const ok=!o.when||o.when(t);return `<div class="${h.choice===o.k?'on'+(nch?' pop':''):''} ${!ok&&!h.choice?'off':''}"><b>${o.k}</b><span>${esc(o.l)}${!ok&&!h.choice?'<small>Not open to you. The debrief will show why.</small>':''}</span></div>`}).join('')}</div>${h.choice?`<div class="out ${nch?'go':''}">${esc(pub||'Decision recorded')}</div>`:''}</div></div>`)}}
  if(s.mode==='reveal'&&G.appr&&!OPEN())return wrap(`<div class="welcome"><h2>Year ${yr()} appraisals are complete</h2><p>Each person has been told their own rating, privately.</p></div>`);
  if(s.mode==='reveal'&&G.appr){const all=G.appr.list.slice().reverse();const rev=all.slice(0,G.appr.shown);const nr=fresh('rev',G.q+':'+G.appr.shown);
@@ -1247,6 +1257,7 @@ function screenHTML(){const s=G.screen||{mode:'board'};const R=roomFor(G.q);
   return wrap(`<div class="spot"><div class="prize"><div class="lbl">UP FOR GRABS</div><h2>${esc(R.title)}</h2><p>${esc(R.text)}</p>${w?`<div class="stamp ${nw?'go':''}" style="--pc:${pc(w)}">${av(w,40)}Awarded to ${esc(w.name)}</div>`:''}</div></div>`)}
  if(s.mode==='stand'){const na=fresh('stand',G.q+':'+G.step);return wrap(`<p class="opp">Where everyone stands after Quarter ${G.q}</p>${standHTML(false,true,na)}`)}
  if(s.mode==='join'&&G.screenCode){const J=G.joined||{};return wrap(`<div class="joinscr"><div class="qrbig">${qrSVG(CLOUD.player+'?j='+G.screenCode,360)}</div><div><h2 class="gf">Scan to join</h2><p>Point your phone camera at the code, then tap your own name. Your screen is private to you.</p><div class="jl">${G.teams.map(t=>`<span class="${J[t.id]?'on':''}">${av(t,34)}${esc(t.name)}${J[t.id]?' ✓':''}</span>`).join('')}</div></div></div>`)}
+ if(s.mode==='decide'){const dm=G.decided||decidedMap();return wrap(`<p class="opp">${G.locked?'Choices are locked. The work cards follow.':G.phones&&G.screenCode?'Make your choices on your phone':'Make your choices at the laptop, one at a time'}</p><div class="rev">${G.teams.map(t=>`<div class="row">${av(t,44)}<span class="serif">${esc(t.name)}</span><span class="rt ${dm[t.id]?'Exceeds':''}" style="${dm[t.id]?'':'opacity:.45'}">${dm[t.id]?'Decided':'Thinking'}</span></div>`).join('')}</div>`)}
  if(s.mode==='booth'){const dn=G.tkDone||{};return wrap(`<p class="opp">${G.phones&&G.screenCode?'Plan your quarter on your phone':'Plan your quarter at the laptop, one at a time'}</p><div class="rev">${G.teams.map(t=>`<div class="row">${av(t,44)}<span class="serif">${esc(t.name)}</span><span class="rt ${dn[t.id]?'Exceeds':''}" style="${dn[t.id]?'':'opacity:.45'}">${dn[t.id]?'Planned':'Waiting'}</span></div>`).join('')}</div>`)}
  if(s.mode==='leaders'){return wrap(`<p class="opp">The leadership team. Each can back one person at a time</p><div class="howto">${LEADERS.map(l=>{const b=G.teams.find(t=>t.sponsor===l.n);return `<div><h3>${esc(l.n.split(',')[0])}</h3><p>${esc(l.n.split(',').slice(1).join(',').trim())}</p><p style="margin-top:10px;color:var(--mutd)">${OPEN()?(b?`Backs ${esc(b.name)}`:'Not backing anyone yet'):''}</p></div>`}).join('')}</div>`)}
  if(s.mode==='backer'&&s.team){const t=T(s.team);return wrap(`<div class="spot"><div class="prize"><div class="lbl">A SENIOR BACKER</div><h2>${esc(s.ok?t.sponsor:s.l)}</h2><p>${s.ok?`They will now speak up for you in meetings you are not part of.`:`${esc(t.name)} asked, and the answer for now is no.`}</p><div class="stamp go" style="--pc:${pc(t)}">${av(t,40)}${s.ok?`Now backs ${esc(t.name)}`:'Not yet'}</div></div></div>`)}
@@ -1300,7 +1311,10 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b
  if(a==='randomise'){G.setup=Array.from({length:G.setupN},(_,i)=>({name:(G.setup&&G.setup[i]&&G.setup[i].name)||'Player '+(i+1),role:Object.keys(ROLES)[rnd(5)],life:Object.keys(LIVES)[rnd(4)],goal:GOALS[rnd(5)]}));save();render();return}
  if(a==='start'){readSetup();G.teams=G.setup.slice(0,G.setupN).map((s,i)=>makeTeam(i,s.name.trim()||'Player '+(i+1),s.role,s.life,s.goal));G.decks={office:shuffle(OFFICE),world:shuffle(WORLD)};G.step='tokens';G.q=1;G.tk={};undo=[];G.phoneErr='';save();render();if(G.phones)cloudStart();return}
  if(a==='tk'){const k=(G.tk[b.dataset.t]=G.tk[b.dataset.t]||{});k[b.dataset.k]=Math.max(0,(k[b.dataset.k]||0)+ +b.dataset.d);save();render();return}
- if(a==='applytk'){snap();G.teams.forEach(t=>applyTokens(t,G.tk[t.id]||{}));startCards();save();render();return}
+ if(a==='applytk'){snap();G.teams.forEach(t=>applyTokens(t,G.tk[t.id]||{}));startCards();G.screen={mode:'decide'};save();render();return}
+ if(a==='lock'){lockPicks();return}
+ if(a==='rvnext'){const x=(G.rv||[])[G.rvAt||0];if(x){G.screen={mode:'card',team:x[0],hi:x[1]};G.rvAt=(G.rvAt||0)+1}save();render();return}
+ if(a==='pvpick'){const m=((G.picks=G.picks||{})[b.dataset.t]=G.picks[b.dataset.t]||{});m[b.dataset.h]=b.dataset.k;save();render();dialog(pvHTML(b.dataset.t),'priv');return}
  if(a==='choose'){choose(b.dataset.t,+b.dataset.h,b.dataset.k);return}
  if(a==='show'){G.screen={mode:'card',team:b.dataset.t,hi:+b.dataset.h};save();render();return}
  if(a==='screenmode'){G.screen={mode:b.dataset.m,team:G.screen.team};save();render();return}
