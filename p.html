@@ -12,7 +12,7 @@ header{background:#11163a;color:#f4efe4;padding:12px 18px;display:flex;align-ite
 main{padding:18px 18px 40px;max-width:560px;margin:0 auto}
 h1{font-family:Fraunces,Georgia,serif;font-weight:500;font-size:28px;margin:0}
 .sub{color:var(--mut);margin:4px 0 0;font-size:14px}.sub b{color:var(--ink)}
-.g{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:16px 0 6px}.g div{background:var(--soft);border-radius:10px;padding:7px 8px}.g span{display:block;font-size:11px;color:var(--mut)}.g b{font-size:18px}
+.g{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:16px 0 6px}.g button{all:unset;background:var(--soft);border-radius:10px;padding:7px 8px;cursor:pointer}.g button.on{box-shadow:inset 0 0 0 1.5px var(--acc)}.mean{font-size:14px;color:var(--ink);background:var(--soft);border-radius:10px;padding:9px 12px;margin:6px 0 0}.g span{display:block;font-size:11px;color:var(--mut)}.g b{font-size:18px}
 .note{font-size:13px;color:var(--mut);margin:6px 0 0}.tip{font-size:13px;color:var(--warn);margin:6px 0 0}
 h2{font-size:16px;margin:22px 0 8px;display:flex;justify-content:space-between;align-items:baseline}h2 span{font-size:14px;font-weight:600;color:var(--warn)}h2 span.full{color:var(--ok)}
 .plan{display:grid;grid-template-columns:1fr;gap:5px}.plan div{display:flex;justify-content:space-between;align-items:center;border:1px solid var(--line);border-radius:10px;padding:4px 6px 4px 12px;font-size:15px;font-weight:600}
@@ -38,7 +38,7 @@ let SECRET=P.get('s')||(JOIN?ls('meridian-seat-'+JOIN)||'':''),roster=null,joinM
 const API=P.get('api')||'https://fhguzgtaxhytqftjprzq.supabase.co',KEY='sb_publishable_X4Id3R3vcpIXI7SlTVIUWg_fq49x93Q';
 const ACT=[['d','Deliver'],['s','Be Seen'],['l','Learn'],['n','Network'],['g','Side Gig'],['r','Rest & family']];
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-let S=null,plan={},planQ=null,sent=false,lastJ='',picks={},pickKey='',sentP=false;
+let stOpen=null,S=null,plan={},planQ=null,sent=false,lastJ='',picks={},pickKey='',sentP=false;
 async function rpc(fn,args){const r=await fetch(`${API}/rest/v1/rpc/${fn}`,{method:'POST',headers:{apikey:KEY,Authorization:`Bearer ${KEY}`,'Content-Type':'application/json'},body:JSON.stringify(args)});if(!r.ok)throw new Error(r.status);return r.json()}
 async function poll(){if(!SECRET){if(JOIN){try{roster=await rpc('meridian_roster',{p_code:JOIN});document.getElementById('off').hidden=true}catch(e){document.getElementById('off').hidden=false}}render();return}
  try{const d=await rpc('meridian_seat',{p_secret:SECRET});document.getElementById('off').hidden=true;
@@ -54,7 +54,7 @@ function render(){const a=document.getElementById('app');
  if(!S||!S.view){a.innerHTML='<p class="wait">This code isn’t linked to a game yet. Ask the facilitator.</p>';return}
  const v=S.view;document.getElementById('q').textContent=v.ended?'Final':`Quarter ${v.q}`;
  let h=`<h1>${esc(v.name)}</h1><p class="sub">${esc(v.role)} · ${esc(v.level)}${v.track?' · '+esc(v.track):''}${v.life?' · '+esc(v.life):''} · Goal: <b>${esc(v.goal)}</b></p>
- <div class="g">${(v.st||[]).map(x=>`<div><span>${esc(x[0])}</span><b>${esc(x[1])}</b></div>`).join('')}</div>
+ <div class="g">${(v.st||[]).map((x,i)=>`<button class="${stOpen===i?'on':''}" data-st="${i}"><span>${esc(x[0])}</span><b>${esc(x[1])}</b></button>`).join('')}</div>${stOpen!=null&&(v.st||[])[stOpen]&&v.st[stOpen][2]?`<p class="mean">${esc(v.st[stOpen][2])}</p>`:''}
  ${(v.plate||[]).length?`<p class="note">${esc(v.plate.join(' · '))}</p>`:''}`;
  if(v.canPlan){const av=v.avail,u=used();
   h+=`<h2>Plan your quarter <span class="${u<av?'':'full'}">${av-u} of ${av} left</span></h2>
@@ -72,6 +72,7 @@ function render(){const a=document.getElementById('app');
 document.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;
  if(b.dataset.seat){b.disabled=true;try{const sec=await rpc('meridian_claim',{p_code:JOIN,p_seat:b.dataset.seat,p_device:DEV});if(sec){SECRET=sec;ls('meridian-seat-'+JOIN,sec);joinMsg='';lastJ='';poll()}else{joinMsg='Someone has already taken that name. If it is yours, ask the facilitator to release it.';poll()}}catch(err){joinMsg='Could not connect. Try again.';render()}return}
  if(!S)return;
+ if(b.dataset.st!==undefined){const i=+b.dataset.st;stOpen=stOpen===i?null:i;render();return}
  if(b.dataset.o){picks[b.dataset.i]=b.dataset.o;sentP=false;render();return}
  if(b.id==='sendp'){b.disabled=true;const v=S.view,arr=v.cards.filter(c=>!c.choice&&picks[c.i]).map(c=>({i:c.i,card:c.card,k:picks[c.i]}));try{const ok=await rpc('meridian_choose',{p_secret:SECRET,p_q:v.q,p_picks:arr});sentP=!!ok;if(!ok)alert('Those choices were not accepted. The facilitator may have locked them already.')}catch(err){alert('Could not send. Check your connection and try again.')}render();return}
  if(b.dataset.k){const k=b.dataset.k,d=+b.dataset.d;if(d>0&&used()>=S.view.avail)return;plan[k]=Math.max(0,(plan[k]||0)+d);if(!plan[k])delete plan[k];sent=false;render();return}

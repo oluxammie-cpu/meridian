@@ -104,7 +104,7 @@ dialog.priv{max-width:none;width:100vw;height:100vh;max-height:none;margin:0;bor
 .lnk{background:none;border:0;padding:0;color:var(--acc,#1d3fd6);text-decoration:underline;cursor:pointer;font-size:inherit}
 .net{display:inline-block;width:9px;height:9px;border-radius:50%;margin-left:8px;background:#999}.net.on{background:#33c27f}.net.off{background:#e76f51}
 .pv .intro{font-size:17px;color:var(--mutd)}.pv .hd{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap}.pv h2{font-size:28px;margin:0}.pv .hd span{color:var(--mutd)}.pv .hd b{color:var(--ink)}
-.pv .g{display:flex;flex-wrap:wrap;gap:6px 18px;margin:12px 0 4px;font-size:15px;color:var(--mutd)}.pv .g b{color:var(--ink);font-size:17px}
+.pv .g{display:flex;flex-wrap:wrap;gap:6px 18px;margin:12px 0 4px;font-size:15px;color:var(--mutd)}.pv .g b{color:var(--ink);font-size:17px}.pv .stt{all:unset;cursor:pointer;border-bottom:1px dotted transparent}.pv .stt:hover,.pv .stt.on{border-bottom-color:var(--mutd)}.pv .sm{margin:2px 0 6px;font-size:14px;color:var(--mutd)}
 .pv .pl{margin:6px 0 0;font-size:14px;color:var(--mutd)}
 .pv .ph{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:baseline;margin:20px 0 8px;font-size:14px}.pv .ph b{font-size:16px}.pv .ph .full{color:#1d8a5b}.pv .tip{color:#b5541c}
 .pv .plan{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.pv .plan>div{display:flex;justify-content:space-between;align-items:center;border:1px solid var(--line);border-radius:8px;padding:4px 4px 4px 12px;font-size:14px}
@@ -279,7 +279,7 @@ async function rpc(fn,args){const r=await fetch(`${CLOUD.url}/rest/v1/rpc/${fn}`
 const secretGen=()=>Array.from(crypto.getRandomValues(new Uint8Array(12)),b=>b.toString(16).padStart(2,'0')).join('');
 function seatView(t){const A=G.appr&&G.appr.list.find(x=>x.id===t.id),cl=G.close&&G.close.rep.find(r=>r.id===t.id);
  return {q:G.q,step:G.step,ended:!!G.ended,name:t.name,role:roleOf(t),level:LEVELS[t.level],track:TRACK[t.track]||'',life:lifeTag(t),goal:t.goal,goalTxt:GOALTXT[t.goal],
-  st:[['Skill',t.S],['Network',t.N],['Energy',`${t.E}/${t.maxE}`],['Cash',t.R],['Pay',t.B],['Bills',t.obligs.length],['Family',t.fam??3],['Friends',t.fri??3]],
+  st:stats(t),
   avail:avail(t),committed:tokWhy(t),cards:G.step==='cards'&&!G.ended?t.hand.map((h,i)=>{const c=C[h.card];return {i,card:h.card,deck:c.deck,title:ctitle(c,t),text:ctext(c,t),choice:h.choice||null,opts:c.opts.map(o=>({k:o.k,l:o.l,ok:!o.when||!!o.when(t)}))}}):[],locked:!!G.locked,needs:needs(t),canPlan:G.step==='tokens'&&!G.ended,fallow:t.track==='fallow',
   plate:[t.proj?(t.proj.kind==='skill'?`Project review in Q${t.proj.review}`:`Board project review in Q${t.proj.review}`):'',t.dev?devLine(t):'',t.sponsor?`Backed by ${t.sponsor.split(',')[0]}`:''].filter(Boolean),
   mine:[...t.hand.filter(h=>h.choice).map(h=>`${C[h.card].title}: ${h.out.filter(x=>x.pub).map(x=>x.text).join('; ')||'no change'}`),...(cl?[`End of quarter: ${cl.out.filter(x=>x.pub).map(x=>x.text).join('; ')||'no change'}`]:[]),...(A?[`Your rating: ${A.rating}`]:[])]}}
@@ -330,6 +330,15 @@ const FN_LEAD={Sales:'Mrs Okafor, Head of Sales',Finance:'Mr Bello, Finance Dire
 const ROT={Sales:'Supply Chain',Finance:'Sales',Engineering:'Supply Chain','Supply Chain':'Finance',HR:'Sales'};
 const ROLECARDS={Sales:['RS1','RS2','RS3'],Finance:['RF1','RF2','RF3'],Engineering:['RE1','RE2','RE3'],'Supply Chain':['RC1','RC2','RC3'],HR:['RH1','RH2','RH3']};
 const LIFEPOOL={'Single, supporting family':['F9','F5','F13','L4','F10','L10','L2'],'Married with school-age children':['L3','F3','F4','L7','L8','L2','F13'],'Side business owner':['G8','F12','F6','K6','L12'],'Sole earner, extended household':['F9','F5','F13','F4','L11','L12','F6']};
+function stats(t){const bl=t.obligs.map(o=>o.label);return [
+ ['Skill',`${t.S}/10`,'How good you are at the work itself.'],
+ ['Network',`${t.N}/10`,'People inside and outside the company who know your name and would speak for you.'],
+ ['Energy',`${t.E}/${t.maxE}`,'What you have left in the tank. When it runs out, everything suffers.'],
+ ['Cash',t.R,'Money you have in hand right now.'],
+ ['Pay',`${t.B}/4`,'Your salary band. A higher band brings in more cash every quarter.'],
+ ['Bills',bl.length,bl.length?`Regular payments that come out of your cash every quarter: ${bl.join(', ')}.`:'Regular payments that come out of your cash every quarter. You have none right now.'],
+ ['Family',`${t.fam??3}/5`,'How things stand at home.'],
+ ['Friends',`${t.fri??3}/5`,'People outside work you can lean on.']]}
 const lifeKey=t=>t.married&&t.kids?'family':t.married?'married':'single';
 const lifeTag=t=>[{family:'Married, kids',married:'Married',single:'Single'}[lifeKey(t)],/^Sole/.test(t.life||'')?'sole earner':/^Side/.test(t.life||'')?'side business':/supporting family/.test(t.life||'')?'supporting family':''].filter(Boolean).join(', ');
 const OPEN=()=>G&&G.info==='open';
@@ -1056,16 +1065,17 @@ function planHTML(t){const k=G.tk[t.id]||{},av=avail(t),used=Object.values(k).re
  return `<div class="ph"><b>Tokens</b><span class="${used<av?'':'full'}">${av-used} of ${av} left</span>${tw.length?`<span class="why">Committed: ${esc(tw.join(', '))}</span>`:''}${nd.length?`<span class="tip">${esc(nd.join(' · '))}</span>`:''}</div>
  <div class="plan">${ACT.map(a=>`<div><b>${a[0]==='d'&&t.track==='fallow'?'Job search':a[1]}</b><span class="stp"><button data-a="pvtk" data-t="${t.id}" data-k="${a[0]}" data-d="-1" ${!(k[a[0]]>0)?'disabled':''} aria-label="less">−</button><i>${k[a[0]]||0}</i><button data-a="pvtk" data-t="${t.id}" data-k="${a[0]}" data-d="1" ${used>=av?'disabled':''} aria-label="more">+</button></span></div>`).join('')}</div>
  <button class="pri done" data-a="pvdone" data-t="${t.id}" ${used<av?'disabled':''}>Done</button>`}
+let pvStat=null;
 function pvHTML(id){const plan=G.step==='tokens',dn=G.tkDone||{};
  const pick=`<div class="pick">${G.teams.map(x=>`<button data-a="priv" data-t="${x.id}" class="${x.id===id?'on':''}" style="--pc:${pc(x)}">${esc(x.name)}${plan&&dn[x.id]||G.step==='cards'&&decidedMap()[x.id]?' ✓':''}</button>`).join('')}<span style="flex:1"></span>${id?'<button class="pri" data-a="priv">Hide</button>':'<button data-a="close">Facilitator</button>'}</div>`;
  if(!id){const left=G.teams.filter(x=>!dn[x.id]);return `<div class="pv">${pick}<p class="intro">${plan&&!left.length?'Everyone has planned. Hand the laptop back to the facilitator.':'Tap your name. Only you should be looking.'}</p></div>`}
  const t=T(id),A=G.appr&&G.appr.list.find(x=>x.id===id),cl=G.close&&G.close.rep.find(r=>r.id===id);
  const mine=[...t.hand.filter(h=>h.choice).map(h=>`${C[h.card].title}: ${h.out.filter(x=>x.pub).map(x=>x.text).join('; ')||'no change'}`),...(cl?[`End of quarter: ${cl.out.filter(x=>x.pub).map(x=>x.text).join('; ')||'no change'}`]:[]),...(A?[`Your rating: ${A.rating}`]:[])];
  const plate=[t.proj&&t.proj.kind==='skill'?`Project review in Q${t.proj.review}`:'',t.dev&&(t.dev.kind==='tf'||t.dev.kind==='sh')?devLine(t).split(':')[0]:'',...(plan?[]:needs(t)),t.sponsor?`Backed by ${t.sponsor.split(',')[0]}`:''].filter(Boolean);
- const st=[['Skill',t.S],['Network',t.N],['Energy',`${t.E}/${t.maxE}`],['Cash',t.R],['Pay',t.B],['Bills',t.obligs.length],['Family',t.fam??3],['Friends',t.fri??3]];
+ const st=stats(t);
  const qr=false&&G.cloud&&t.secret?`<div class="qr"><div class="code">${qrSVG(CLOUD.player+'?s='+t.secret,150)||'<span class="why">Loading code…</span>'}</div><span>Scan with your phone camera to play from your phone. Keep it to yourself; it opens only your screen.</span></div>`:'';
  return `<div class="pv">${pick}${qr}<div class="hd"><h2 class="gf">${esc(t.name)}</h2><span>${esc(roleOf(t))} · ${LEVELS[t.level]}${TRACK[t.track]?' · '+TRACK[t.track]:''} · ${esc(lifeTag(t))} · Goal: <b>${t.goal}</b></span></div>
- <div class="g">${st.map(x=>`<span>${x[0]} <b>${x[1]}</b></span>`).join('')}</div>
+ <div class="g">${st.map((x,i)=>`<button class="stt ${pvStat===i?'on':''}" data-a="pvstat" data-t="${t.id}" data-i="${i}">${x[0]} <b>${x[1]}</b></button>`).join('')}</div>${pvStat!=null&&st[pvStat]?`<p class="sm">${esc(st[pvStat][2])}</p>`:''}
  ${plate.length?`<p class="pl">${esc(plate.join(' · '))}</p>`:''}
  ${plan?planHTML(t):''}${G.step==='cards'?pvCards(t):''}
  ${mine.length?`<ul class="mine">${mine.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:''}</div>`}
@@ -1311,7 +1321,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b
  if(a==='tvold'){const show=()=>dialog(`<h3 class="gf">Connect a TV</h3>${G.screenCode?`<p>Open this address on the TV’s browser:</p><p style="font-size:22px;font-weight:600;word-break:break-all">${TVURL().replace('https://','')}</p><p class="why">The TV then follows this game by itself and reconnects next time. If the TV asks for a code, it is <b>${G.screenCode}</b>. Personal details never go to the TV.</p>`:`<p>${esc(G.tvErr||'Setting up…')}</p>`}<div class="bar"><button class="pri" data-a="close">Done</button></div>`);
   if(G.screenCode){show();return}G.tvErr='';show();(async()=>{try{await ensureScreenCode();save();await cloudPush();show()}catch(e){G.tvErr='Could not reach the server. Check the laptop’s internet connection.';show()}})();return}
  if(a==='help'){dialog(HELP);return}
- if(a==='priv'){dialog(pvHTML(b.dataset.t),'priv');return}
+ if(a==='priv'){pvStat=null;dialog(pvHTML(b.dataset.t),'priv');return}
  if(a==='pvtk'){const t=T(b.dataset.t),k=(G.tk[t.id]=G.tk[t.id]||{}),used=Object.values(k).reduce((x,y)=>x+y,0),d=+b.dataset.d;if(d>0&&used>=avail(t))return;k[b.dataset.k]=Math.max(0,(k[b.dataset.k]||0)+d);(G.tkDone=G.tkDone||{})[t.id]=0;save();render();dialog(pvHTML(t.id),'priv');return}
  if(a==='pvdone'){(G.tkDone=G.tkDone||{})[b.dataset.t]=1;save();render();dialog(pvHTML(),'priv');return}
  if(a==='printcards'){if(!G.teams.length){alert('Start the game first, so each card carries the player’s name and goal');return}let d=document.getElementById('printarea');if(!d){d=document.createElement('div');d.id='printarea';document.body.appendChild(d)}d.innerHTML=playerCards();try{window.print()}catch(e){}return}
@@ -1325,6 +1335,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b
  if(a==='applytk'){snap();G.teams.forEach(t=>applyTokens(t,G.tk[t.id]||{}));startCards();G.screen={mode:'decide'};save();render();return}
  if(a==='lock'){lockPicks();return}
  if(a==='rvnext'){const x=(G.rv||[])[G.rvAt||0];if(x){G.screen={mode:'card',team:x[0],hi:x[1]};G.rvAt=(G.rvAt||0)+1}save();render();return}
+ if(a==='pvstat'){const i=+b.dataset.i;pvStat=pvStat===i?null:i;dialog(pvHTML(b.dataset.t),'priv');return}
  if(a==='pvpick'){const m=((G.picks=G.picks||{})[b.dataset.t]=G.picks[b.dataset.t]||{});m[b.dataset.h]=b.dataset.k;save();render();dialog(pvHTML(b.dataset.t),'priv');return}
  if(a==='choose'){choose(b.dataset.t,+b.dataset.h,b.dataset.k);return}
  if(a==='show'){G.screen={mode:'card',team:b.dataset.t,hi:+b.dataset.h};save();render();return}
