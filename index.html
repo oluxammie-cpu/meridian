@@ -9,6 +9,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=Fraunces:opsz,wght@9..144,500&display=swap" rel="stylesheet">
 <style>
 .brand{display:inline-flex;align-items:center;gap:.5em;letter-spacing:.16em;font-family:"Fraunces",Georgia,serif;font-weight:500}.brand .mark{flex:none}.strip h1 .brand{font-size:17px}.top .wm .brand{font-size:15px;opacity:.85}
+.tvjoin{display:flex;gap:12px;justify-content:center;margin-top:30px}.tvjoin input{font-size:40px;letter-spacing:.3em;text-transform:uppercase;width:7.5em;text-align:center;padding:10px;border-radius:12px;border:2px solid rgba(244,239,228,.4);background:transparent;color:inherit}.tvbtn{font-size:22px;padding:12px 26px;border-radius:12px;border:0;background:#e8a93c;color:#1a1300;font-weight:700;cursor:pointer}.seat .tvbtn{font-size:14px;padding:6px 12px;margin-left:10px;background:transparent;color:inherit;border:1px solid currentColor}
 .intro{position:relative;flex:1;display:flex;align-items:center;justify-content:center;overflow:hidden;min-height:80vh}.intro .lockup{display:flex;flex-direction:column;align-items:center;text-align:center;color:var(--cream,#f4efe4)}
 .intro h1{font-family:"Fraunces",Georgia,serif;font-weight:500;letter-spacing:.24em;font-size:clamp(48px,7vw,120px);margin:18px 0 0 .24em;line-height:1}.intro .co{font-size:clamp(16px,1.5vw,24px);letter-spacing:.08em;opacity:.7;margin:18px 0 0}.intro .seat{font-size:clamp(15px,1.2vw,20px);opacity:.5;margin:46px 0 0}
 .intro .sun{filter:drop-shadow(0 0 8px rgba(232,169,60,.75))}
@@ -264,7 +265,7 @@ function roomFor(q){if(!G)return null;const y=yrOf(q),qy=qyOf(q);
 
 /* ---------- state ---------- */
 let G=null; const KEY='career-game-v1'; let undo=[];
-const isScreen=()=>location.hash==='#screen';
+const isTV=()=>location.hash==='#tv';const isScreen=()=>location.hash==='#screen'||isTV();
 const bc=('BroadcastChannel' in window)?new BroadcastChannel('career-game'):null;
 function blank(){return{v:1,step:'setup',q:1,teams:[],decks:{office:[],world:[]},echoes:[],log:[],screen:{mode:'board'},room:null,appr:null,panel:null,teamLead:null,setupN:6,len:8,ended:false}}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(G))}catch(e){} try{bc&&bc.postMessage(JSON.stringify(G))}catch(e){}cloudSoon()}
@@ -279,14 +280,25 @@ function seatView(t){const A=G.appr&&G.appr.list.find(x=>x.id===t.id),cl=G.close
   plate:[t.proj?(t.proj.kind==='skill'?`Project review in Q${t.proj.review}`:`Board project review in Q${t.proj.review}`):'',t.dev?devLine(t):'',t.sponsor?`Backed by ${t.sponsor.split(',')[0]}`:''].filter(Boolean),
   mine:[...t.hand.filter(h=>h.choice).map(h=>`${C[h.card].title}: ${h.out.filter(x=>x.pub).map(x=>x.text).join('; ')||'no change'}`),...(cl?[`End of quarter: ${cl.out.filter(x=>x.pub).map(x=>x.text).join('; ')||'no change'}`]:[]),...(A?[`Your rating: ${A.rating}`]:[])]}}
 let cloudT=null,cloudLast='',cloudBusy=false;
-function cloudSoon(){if(!G||!G.cloud||isScreen())return;clearTimeout(cloudT);cloudT=setTimeout(cloudPush,700)}
-async function cloudPush(){if(!G.cloud||cloudBusy)return;const seats=G.teams.map(t=>({seat:t.id,secret:t.secret,view:seatView(t)}));const j=JSON.stringify(seats);if(j===cloudLast)return;cloudBusy=true;
+function cloudSoon(){if(!G||!G.cloud||isScreen())return;scrLast=scrLast;clearTimeout(cloudT);cloudT=setTimeout(cloudPush,700)}
+function screenState(){const s=JSON.parse(JSON.stringify(G));['cloud','decks','echoes','log','tk','setup','phoneErr'].forEach(k=>delete s[k]);
+ const hide=!s.ended&&s.info!=='open';
+ (s.teams||[]).forEach(t=>{['log','seen','pending','secret','blocked','fl','warnWhy'].forEach(k=>delete t[k]);
+  t.hand=(t.hand||[]).map(h=>({card:h.card,choice:h.choice,out:(h.out||[]).filter(x=>x.pub)}));
+  if(!s.ended){t.TP=0;t.P=0;(t.hist||[]).forEach(h=>{h.TP=0;h.P=0});t.ev=(t.ev||[]).map(e=>({q:e.q,kind:e.kind,title:e.title,lost:e.lost}))}
+  if(hide){t.flags={};t.f={};delete t.star;delete t.fallen;delete t.sponsor;delete t.sponsorKind;t.obligs=[];t.R=0;t.B=0;t.E=0;t.fam=0;t.fri=0;t.S=0;t.N=0;t.drains=[];t.locks=[]}});
+ if(s.close&&s.close.rep)s.close.rep=s.close.rep.map(r=>({id:r.id,out:(r.out||[]).filter(x=>x.pub)}));
+ if(s.appr&&s.appr.list&&!s.ended)s.appr.list=s.appr.list.map(x=>({id:x.id,rating:s.info==='open'?x.rating:'',N:0,score:0}));
+ return s}
+let scrLast='';
+async function cloudPush(){if(!G.cloud||cloudBusy)return;if(G.screenCode){const st=JSON.stringify(screenState());if(st!==scrLast){try{await rpc('meridian_screen_publish',{p_game:G.cloud.id,p_key:G.cloud.key,p_code:G.screenCode,p_state:JSON.parse(st)});scrLast=st}catch(e){}}}if(!G.teams.length||!G.teams[0].secret)return;const seats=G.teams.map(t=>({seat:t.id,secret:t.secret,view:seatView(t)}));const j=JSON.stringify(seats);if(j===cloudLast)return;cloudBusy=true;
  try{await rpc('meridian_publish',{p_game:G.cloud.id,p_key:G.cloud.key,p_seats:seats});cloudLast=j;G.cloud.ok=1}catch(e){G.cloud.ok=0}cloudBusy=false;if(!isScreen())setNet()}
 async function cloudPull(){if(!G||!G.cloud||isScreen()||G.step!=='tokens')return;try{const rows=await rpc('meridian_pull',{p_game:G.cloud.id,p_key:G.cloud.key});let ch=0;G.tkDone=G.tkDone||{};
  rows.forEach(r=>{const t=T(r.seat);if(!t||!r.done||r.plan_q!==G.q||!r.plan)return;const k=JSON.stringify(r.plan);if(JSON.stringify(G.tk[t.id]||{})!==k||!G.tkDone[t.id]){G.tk[t.id]=r.plan;G.tkDone[t.id]=1;ch=1}});G.cloud.ok=1;if(ch){save();render()}else setNet()}catch(e){G.cloud.ok=0;setNet()}}
 function setNet(){const e=document.getElementById('net');if(e&&G.cloud)e.className='net '+(G.cloud.ok?'on':'off')}
 setInterval(cloudPull,3000);
-async function cloudStart(){try{const g=await rpc('meridian_new_game',{});G.cloud={id:g.id,key:g.key,ok:1};G.teams.forEach(t=>t.secret=t.secret||secretGen());cloudLast='';save();render()}catch(e){G.phoneErr='Could not reach the server. Check the internet connection, or carry on with the laptop booth.';G.phones=0;save();render()}}
+async function ensureCloud(){if(G.cloud&&G.cloud.id)return true;const g=await rpc('meridian_new_game',{});G.cloud={id:g.id,key:g.key,ok:1};return true}
+async function cloudStart(){try{await ensureCloud();G.teams.forEach(t=>t.secret=t.secret||secretGen());cloudLast='';save();render()}catch(e){G.phoneErr='Could not reach the server. Check the internet connection, or carry on with the laptop booth.';G.phones=0;save();render()}}
 let QRlib=null;function qrSVG(text,size){if(!window.qrcode)return '';const q=qrcode(0,'M');q.addData(text);q.make();return q.createSvgTag({cellSize:Math.max(2,Math.floor(size/(q.getModuleCount()+8))),margin:4,scalable:true})}
 function loadQR(){return;QRlib=document.createElement('script');QRlib.src='https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js';QRlib.onload=()=>{const d=document.getElementById('dlg');if(d&&d.open&&d.classList.contains('priv'))d.dispatchEvent(new Event('qr'))};document.head.appendChild(QRlib)}
 function load(){try{const s=localStorage.getItem(KEY);if(s){const g=JSON.parse(s);g.len=g.len||8;return g}}catch(e){}return null}
@@ -958,13 +970,17 @@ function goalScore(t){const g=t.goal;
 
 /* ---------- facilitator render ---------- */
 const STEPS=[['tokens','Tokens'],['cards','Cards'],['room','Pitch'],['close','Close']];
-function render(){const a=document.getElementById('app');if(!G)G=blank();
+const TVC=()=>{try{return localStorage.getItem('meridian-tv')||''}catch(e){return ''}};let tvState=null,tvErr=0;
+async function tvPoll(){if(!isTV()||!TVC())return;try{const st=await rpc('meridian_screen',{p_code:TVC()});tvErr=0;if(st){const j=JSON.stringify(st);if(j!==tvState){tvState=j;G=st;render()}}else if(!tvState)render()}catch(e){tvErr=1;if(!tvState)render()}}
+setInterval(tvPoll,2000);
+function tvJoinHTML(){const c=TVC();return `<div class="scr th-${(G&&G.theme)||'navy'}"><div class="intro done"><div class="lockup">${MARK(180)}<h1>MERIDIAN</h1>${c&&!tvErr?`<p class="co">Joining game ${esc(c)}…</p><p class="seat">Waiting for the facilitator’s laptop. <button data-a="tvreset" class="tvbtn">Use a different code</button></p>`:`<p class="co">${tvErr?'Can’t reach the game. Check this TV’s internet connection.':'Enter the game code shown on the facilitator’s laptop'}</p><form class="tvjoin" onsubmit="this.querySelector('button').click();return false"><input id="tvcode" maxlength="6" autocomplete="off" autocapitalize="characters" value="${esc(c)}" aria-label="Game code"><button data-a="tvjoin" class="tvbtn">Join</button></form>`}</div></div></div>`}
+function render(){const a=document.getElementById('app');if(isTV()&&!tvState){a.innerHTML=tvJoinHTML();return}if(!G)G=blank();
  if(isScreen()){a.innerHTML=screenHTML();drawChart();return}
  a.innerHTML=stripHTML()+(G.step==='setup'?`<div class="main">${setupHTML()}</div>`:`<div class="wrap"><div class="main">${mainHTML()}</div><aside class="side">${sideHTML()}</aside></div>`);drawChart()}
 function stripHTML(){const si=STEPS.findIndex(s=>s[0]===G.step);
  return `<div class="strip"><h1>${BRAND(34)}${G.cloud?`<span id="net" class="net ${G.cloud.ok?'on':'off'}" title="Phones connection"></span>`:''}</h1>${G.step!=='setup'?`<span class="q">${G.step==='end'?'Final':`Q${G.q} · Year ${yr()}`}</span><nav class="steps">${STEPS.map((s,i)=>`<span class="${s[0]===G.step||(['appraisal','panel'].includes(G.step)&&s[0]==='close')?'on':i<si?'done':''}">${s[1]}</span>`).join('')}</nav>`:''}<span class="sp"></span>
  <label style="font-size:13px">Screen <select data-a="theme" aria-label="Screen look">${[['navy','Navy, for a TV'],['charcoal','Charcoal, quieter'],['day','Daylight, for a projector']].map(([v,l])=>`<option value="${v}" ${(G.theme||'navy')===v?'selected':''}>${l}</option>`).join('')}</select></label>
- ${undo.length?'<button data-a="undo">Undo</button>':''}${G.step!=='setup'&&!G.ended?'<button data-a="priv">Player view</button>':''}<button data-a="help">Help</button><button data-a="screen">Screen view</button><button data-a="backup">Backup</button><button data-a="new">New game</button></div>`}
+ ${undo.length?'<button data-a="undo">Undo</button>':''}${G.step!=='setup'&&!G.ended?'<button data-a="priv">Player view</button>':''}<button data-a="help">Help</button><button data-a="screen">Screen view</button><button data-a="tv">Connect a TV</button><button data-a="backup">Backup</button><button data-a="new">New game</button></div>`}
 function setupHTML(){const n=G.setupN;const rows=[];for(let i=0;i<n;i++){const s=(G.setup||[])[i]||{};
  rows.push(`<tr><td><input data-s="name" data-i="${i}" value="${esc(s.name||'Player '+(i+1))}" aria-label="Player name"></td>
  <td><select data-s="role" data-i="${i}">${Object.keys(ROLES).map(r=>`<option ${s.role===r?'selected':''}>${r}</option>`).join('')}</select></td>
@@ -1183,7 +1199,7 @@ function standHTML(hidden,tv,anim){const A=[...(hidden?[['TP','True performance'
 function screenHTML(){const s=G.screen||{mode:'board'};const R=roomFor(G.q);
  const dots=G.step==='setup'?'':`${G.len<=12?`<span class="dots" aria-label="Quarter ${G.q} of ${G.len}">${Array.from({length:G.len},(_,i)=>i+1).map(q=>`<i class="${G.ended||q<G.q?'on':q===G.q?'now':''}"></i>`).join('')}</span>`:`<span class="yr">Quarter ${G.q} of ${G.len}</span>`}`;
  const top=`<div class="top"><h1>${G.step==='setup'?'':G.ended?'Final scores':`Quarter ${G.q}`}</h1>${G.step!=='setup'&&!G.ended?`<span class="yr">Year ${yr()}</span>`:''}<span class="sp"></span>${dots}<span class="wm">${BRAND(30)}</span></div>`;
- const exit='<button class="exitbtn" data-a="leave">Facilitator view</button>';
+ const exit=isTV()?'':'<button class="exitbtn" data-a="leave">Facilitator view</button>';
  const wrap=b=>`<div class="scr th-${G.theme||'navy'}">${top}${b}${exit}</div>`;
  if(G.step==='setup'){const go=fresh('intro','1');return `<div class="scr th-${G.theme||'navy'}"><div class="intro ${go?'go':'done'}">${[[12,18,1.1],[82,22,1.35],[26,70,1.6],[70,76,1.8],[50,10,2.05],[90,58,2.3],[8,48,2.5]].map(([x,y,d])=>`<i class="flash" style="left:${x}%;top:${y}%;animation-delay:${d}s"></i>`).join('')}<div class="lockup">${MARK(260)}<h1>MERIDIAN</h1><p class="co">Meridian Consumer Goods · Lagos</p><p class="seat">Please take your seats. Quarter 1 starts shortly.</p></div></div>${exit}</div>`}
  if(s.mode==='card'){const t=T(s.team),h=t&&t.hand[s.hi];if(h){const c=C[h.card];const nc=fresh('card',s.team+':'+s.hi+':'+h.card),nch=fresh('choice',s.team+':'+s.hi+':'+(h.choice||''));
@@ -1232,11 +1248,15 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b
  if(a==='leave'){history.replaceState(null,'',location.pathname+location.search);render();return}
  if(a==='undo'){const s=undo.pop();if(s){G=JSON.parse(s);save();render()}return}
  if(a==='new'){const d=dialog(`<h3 class="gf">Start a new game?</h3><p>The current game will be cleared. Take a backup first if you need it.</p><div class="bar"><button data-a="newok" class="pri">Clear and start again</button><button data-a="close">Cancel</button></div>`);return}
- if(a==='newok'){document.getElementById('dlg').close();G=blank();undo=[];save();render();return}
+ if(a==='newok'){document.getElementById('dlg').close();const keep={cloud:G.cloud,screenCode:G.screenCode,phones:G.phones,theme:G.theme,info:G.info};G=blank();Object.assign(G,keep);undo=[];save();render();return}
  if(a==='close'){document.getElementById('dlg').close();return}
  if(a==='backup'){const d=dialog(`<h3 class="gf">Backup</h3><p>Copy this text somewhere safe. Paste a backup and restore to pick up a game.</p><textarea id="bk">${esc(JSON.stringify(G))}</textarea><div class="bar"><button data-a="copybk" class="pri">Copy</button><button data-a="restore">Restore from the text above</button><button data-a="close">Close</button></div><p id="bkmsg" class="res"></p>`);return}
  if(a==='copybk'){navigator.clipboard.writeText(document.getElementById('bk').value).then(()=>document.getElementById('bkmsg').textContent='Copied.',()=>document.getElementById('bkmsg').textContent='Copy was blocked. Select the text and copy it by hand.');return}
  if(a==='restore'){try{const v=JSON.parse(document.getElementById('bk').value);if(!v.teams)throw 0;snap();G=v;save();document.getElementById('dlg').close();render()}catch(err){document.getElementById('bkmsg').textContent='That text is not a valid backup.'}return}
+ if(a==='tvjoin'){const v=(document.getElementById('tvcode').value||'').trim().toUpperCase();if(v.length<6)return;try{localStorage.setItem('meridian-tv',v)}catch(e){}tvState=null;render();tvPoll();return}
+ if(a==='tvreset'){try{localStorage.removeItem('meridian-tv')}catch(e){}tvState=null;render();return}
+ if(a==='tv'){const show=()=>dialog(`<h3 class="gf">Connect a TV</h3>${G.screenCode?`<p>On the TV’s browser, go to</p><p style="font-size:20px;font-weight:600">oluxammie-cpu.github.io/meridian/tv</p><p>and enter this code:</p><p style="font-size:44px;letter-spacing:.2em;font-weight:700;margin:6px 0">${G.screenCode}</p><p class="why">The TV then follows this game on its own, with no cable or second window needed. It keeps the code, so next time it reconnects by itself. Personal details never go to the TV.</p>`:`<p>${esc(G.tvErr||'Setting up…')}</p>`}<div class="bar"><button class="pri" data-a="close">Done</button></div>`);
+  if(G.screenCode){show();return}G.tvErr='';show();(async()=>{try{await ensureCloud();const A='ABCDEFGHJKMNPQRSTUVWXYZ23456789';G.screenCode=Array.from(crypto.getRandomValues(new Uint8Array(6)),b=>A[b%A.length]).join('');scrLast='';save();await cloudPush();show()}catch(e){G.tvErr='Could not reach the server. Check the laptop’s internet connection.';show()}})();return}
  if(a==='help'){dialog(HELP);return}
  if(a==='priv'){dialog(pvHTML(b.dataset.t),'priv');return}
  if(a==='pvtk'){const t=T(b.dataset.t),k=(G.tk[t.id]=G.tk[t.id]||{}),used=Object.values(k).reduce((x,y)=>x+y,0),d=+b.dataset.d;if(d>0&&used>=avail(t))return;k[b.dataset.k]=Math.max(0,(k[b.dataset.k]||0)+d);(G.tkDone=G.tkDone||{})[t.id]=0;save();render();dialog(pvHTML(t.id),'priv');return}
@@ -1279,10 +1299,10 @@ document.addEventListener('change',e=>{const el=e.target;
 });
 function readSetup(){const s=G.setup=G.setup||[];document.querySelectorAll('[data-s]').forEach(el=>{const i=+el.dataset.i;s[i]=s[i]||{};s[i][el.dataset.s]=el.value});
  for(let i=0;i<G.setupN;i++){s[i]=Object.assign({name:'Player '+(i+1),role:'Sales',life:Object.keys(LIVES)[0],goal:'Wealth'},s[i]||{})}}
-if(bc)bc.onmessage=m=>{try{G=JSON.parse(m.data);render()}catch(e){}};
-addEventListener('storage',e=>{if(e.key===KEY&&e.newValue){try{G=JSON.parse(e.newValue);render()}catch(err){}}});
+if(bc)bc.onmessage=m=>{if(isTV())return;try{G=JSON.parse(m.data);render()}catch(e){}};
+addEventListener('storage',e=>{if(isTV())return;if(e.key===KEY&&e.newValue){try{G=JSON.parse(e.newValue);render()}catch(err){}}});
 addEventListener('hashchange',render);
-G=load()||blank();render();
+G=load()||blank();render();if(isTV())tvPoll();
 window.CG={get G(){return G},set G(v){G=v},C,applyTokens,startCards,choose,award,closeQuarter,runAppraisal,decidePanel,nextQuarter,restructure,goalScore,render,avail,T,roomFor,forecast};
 }
 </script>
