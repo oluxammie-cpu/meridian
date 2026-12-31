@@ -9,6 +9,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=Fraunces:opsz,wght@9..144,500&display=swap" rel="stylesheet">
 <style>
 .brand{display:inline-flex;align-items:center;gap:.5em;letter-spacing:.16em;font-family:"Fraunces",Georgia,serif;font-weight:500}.brand .mark{flex:none}.strip h1 .brand{font-size:17px}.top .wm .brand{font-size:15px;opacity:.85}
+.tvid{position:fixed;right:14px;bottom:10px;font-size:12px;letter-spacing:.08em;opacity:.35}
 .tvnum{font-size:clamp(64px,9vw,140px);letter-spacing:.18em;font-weight:600;margin:6px 0 10px;font-variant-numeric:tabular-nums}.tvln{display:flex;gap:10px;margin:14px 0}.tvln input{font-size:28px;letter-spacing:.25em;width:6.5em;text-align:center;padding:8px;border-radius:10px;border:1px solid #c9cde0}
 .tvjoin{display:flex;gap:12px;justify-content:center;margin-top:30px}.tvjoin input{font-size:40px;letter-spacing:.3em;text-transform:uppercase;width:7.5em;text-align:center;padding:10px;border-radius:12px;border:2px solid rgba(244,239,228,.4);background:transparent;color:inherit}.tvbtn{font-size:22px;padding:12px 26px;border-radius:12px;border:0;background:#e8a93c;color:#1a1300;font-weight:700;cursor:pointer}.seat .tvbtn{font-size:14px;padding:6px 12px;margin-left:10px;background:transparent;color:inherit;border:1px solid currentColor}
 .joinscr{display:flex;gap:6vw;align-items:center;justify-content:center;flex:1}.joinscr .qrbig{background:#fff;padding:18px;border-radius:18px}.joinscr .qrbig svg{width:min(36vw,52vh);height:auto;display:block}.joinscr h2{font-family:Fraunces,Georgia,serif;font-weight:500;font-size:clamp(40px,4vw,72px);margin:0 0 12px}.joinscr p{font-size:clamp(17px,1.4vw,24px);opacity:.8;max-width:30ch;margin:0 0 24px}.joinscr .jl{display:flex;flex-direction:column;gap:10px}.joinscr .jl span{display:flex;align-items:center;gap:12px;font-size:clamp(17px,1.4vw,24px);opacity:.55}.joinscr .jl span.on{opacity:1}
@@ -1013,7 +1014,7 @@ function goalScore(t){const g=t.goal;
 
 /* ---------- facilitator render ---------- */
 const STEPS=[['tokens','Tokens'],['cards','Cards'],['room','Pitch'],['close','Close']];
-try{const c=new URLSearchParams(location.search).get('c');if(c)localStorage.setItem('meridian-tv',c.toUpperCase())}catch(e){}
+try{const c=new URLSearchParams(location.search).get('c');if(c)localStorage.setItem('meridian-tv',c.toUpperCase());else if(location.hash==='#tv')localStorage.removeItem('meridian-tv')}catch(e){}
 const TVC=()=>{try{return localStorage.getItem('meridian-tv')||''}catch(e){return ''}};let tvState=null,tvErr=0;
 async function tvPoll(){if(!isTV()||!TVC())return;try{const st=await rpc('meridian_screen',{p_code:TVC()});tvErr=0;if(st){const j=JSON.stringify(st);if(j!==tvState){tvState=j;G=st;render()}}else if(!tvState)render()}catch(e){tvErr=1;if(!tvState)render()}}
 setInterval(tvPoll,2000);
@@ -1257,7 +1258,7 @@ function standHTML(hidden,tv,anim){const A=[...(hidden?[['TP','True performance'
 function screenHTML(){const s=G.screen||{mode:'board'};const R=roomFor(G.q);
  const dots=G.step==='setup'?'':`${G.len<=12?`<span class="dots" aria-label="Quarter ${G.q} of ${G.len}">${Array.from({length:G.len},(_,i)=>i+1).map(q=>`<i class="${G.ended||q<G.q?'on':q===G.q?'now':''}"></i>`).join('')}</span>`:`<span class="yr">Quarter ${G.q} of ${G.len}</span>`}`;
  const top=`<div class="top"><h1>${G.step==='setup'?'':G.ended?'Final scores':`Quarter ${G.q}`}</h1>${G.step!=='setup'&&!G.ended?`<span class="yr">Year ${yr()}</span>`:''}<span class="sp"></span>${dots}<span class="wm">${BRAND(30)}</span></div>`;
- const exit=isTV()?'':'<button class="exitbtn" data-a="leave">Facilitator view</button>';
+ const exit=isTV()?`<span class="tvid">TV ${esc(TVID()[0])}</span>`:'<button class="exitbtn" data-a="leave">Facilitator view</button>';
  const wrap=b=>`<div class="scr th-${G.theme||'navy'}">${top}${b}${exit}</div>`;
  if(G.step==='setup'){const go=fresh('intro','1');return `<div class="scr th-${G.theme||'navy'}"><div class="intro ${go?'go':'done'}">${[[12,18,1.1],[82,22,1.35],[26,70,1.6],[70,76,1.8],[50,10,2.05],[90,58,2.3],[8,48,2.5]].map(([x,y,d])=>`<i class="flash" style="left:${x}%;top:${y}%;animation-delay:${d}s"></i>`).join('')}<div class="lockup">${MARK(260)}<h1>MERIDIAN</h1><p class="co">Meridian Consumer Goods · Lagos</p><p class="seat">Please take your seats. Quarter 1 starts shortly.</p></div></div>${exit}</div>`}
  if(s.mode==='card'){const t=T(s.team),h=t&&t.hand[s.hi];if(h&&C[h.card]){const c=C[h.card];const nc=fresh('card',s.team+':'+s.hi+':'+h.card),nch=fresh('choice',s.team+':'+s.hi+':'+(h.choice||''));
