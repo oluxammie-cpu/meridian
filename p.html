@@ -22,7 +22,7 @@ h2{font-size:16px;margin:22px 0 8px;display:flex;justify-content:space-between;a
 ul{padding-left:18px;margin:6px 0;font-size:14px;line-height:1.5}
 .wait{text-align:center;color:var(--mut);margin-top:30vh;font-size:15px}
 .names{display:grid;gap:8px;margin-top:18px}.names button{display:flex;justify-content:space-between;align-items:center;padding:16px 18px;border-radius:12px;border:1px solid var(--line);background:#fff;font-size:18px;font-weight:600;color:var(--ink);text-align:left}.names button:disabled{opacity:.45}.names small{font-size:13px;font-weight:400;color:var(--mut)}
-.card{border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin:0 0 12px}.card .dk{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--mut)}.card h3{font-family:Fraunces,Georgia,serif;font-weight:500;font-size:20px;margin:2px 0 4px}.card p{margin:0 0 10px;font-size:15px;line-height:1.45}
+.card{border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin:0 0 12px}.res{font-weight:600;margin:4px 0 0}.card ul{margin:4px 0 0;padding-left:18px}.card li{margin:4px 0;font-size:15px;line-height:1.45}.card .dk{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--mut)}.card h3{font-family:Fraunces,Georgia,serif;font-weight:500;font-size:20px;margin:2px 0 4px}.card p{margin:0 0 10px;font-size:15px;line-height:1.45}
 .opts{display:grid;gap:6px}.opt{display:flex;gap:10px;align-items:flex-start;text-align:left;padding:11px 12px;border:1px solid var(--line);border-radius:10px;background:#fff;font-size:15px;color:var(--ink)}.opt b{min-width:16px}.opt.on{border-color:var(--acc);background:#eef1fd;box-shadow:inset 0 0 0 1px var(--acc)}.opt:disabled{opacity:.5}.opt small{display:block;font-size:12px;color:var(--mut);margin-top:3px}
 .off{background:#fdecea;color:#a1361f;font-size:13px;padding:8px 18px}
 </style></head><body>
@@ -38,13 +38,14 @@ let SECRET=P.get('s')||(JOIN?ls('meridian-seat-'+JOIN)||'':''),roster=null,joinM
 const API=P.get('api')||'https://fhguzgtaxhytqftjprzq.supabase.co',KEY='sb_publishable_X4Id3R3vcpIXI7SlTVIUWg_fq49x93Q';
 const ACT=[['d','Deliver'],['s','Be Seen'],['l','Learn'],['n','Network'],['g','Side Gig'],['r','Rest & family']];
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-let stOpen=null,S=null,plan={},planQ=null,sent=false,lastJ='',picks={},pickKey='',sentP=false;
+let actL={},actQ=null,stOpen=null,S=null,plan={},planQ=null,sent=false,lastJ='',picks={},pickKey='',sentP=false;
 async function rpc(fn,args){const r=await fetch(`${API}/rest/v1/rpc/${fn}`,{method:'POST',headers:{apikey:KEY,Authorization:`Bearer ${KEY}`,'Content-Type':'application/json'},body:JSON.stringify(args)});if(!r.ok)throw new Error(r.status);return r.json()}
 async function poll(){if(!SECRET){if(JOIN){try{roster=await rpc('meridian_roster',{p_code:JOIN});document.getElementById('off').hidden=true}catch(e){document.getElementById('off').hidden=false}}render();return}
  try{const d=await rpc('meridian_seat',{p_secret:SECRET});document.getElementById('off').hidden=true;
   if(!d){if(JOIN){ls('meridian-seat-'+JOIN,null);SECRET='';S=null;lastJ='';return poll()}S=null;render();return}
   const j=JSON.stringify(d);if(j===lastJ)return;lastJ=j;const v=d.view||{};
   const pkK=v.q+':'+(v.cards||[]).map(c=>c.card).join(',');if(pkK!==pickKey){pickKey=pkK;picks={};sentP=false;if(d.picks_q===v.q&&Array.isArray(d.picks)){d.picks.forEach(p=>{const c=(v.cards||[])[p.i];if(c&&c.card===p.card&&!c.choice)picks[p.i]=p.k});sentP=Object.keys(picks).length>0}}
+  if(actQ!==v.q+':'+v.step){actQ=v.q+':'+v.step;actL={};if(d.act_q===v.q&&d.act&&typeof d.act==='object'){Object.assign(actL,d.act);['endorse','ask'].forEach(x=>{if(actL[x]===null)actL[x]=''})}}
   if(planQ!==v.q){planQ=v.q;sent=!!(d.done&&d.plan_q===v.q);plan=sent?{...d.plan}:{}}
   S=d;render()}catch(e){document.getElementById('off').hidden=false}}
 const used=()=>Object.values(plan).reduce((a,b)=>a+b,0);
@@ -62,17 +63,37 @@ function render(){const a=document.getElementById('app');
   <div class="plan">${ACT.map(([k,l])=>`<div>${k==='d'&&v.fallow?'Job search':l}<span class="stp"><button data-k="${k}" data-d="-1" ${!(plan[k]>0)?'disabled':''} aria-label="less">−</button><i>${plan[k]||0}</i><button data-k="${k}" data-d="1" ${u>=av?'disabled':''} aria-label="more">+</button></span></div>`).join('')}</div>
   <button class="send" id="send" ${u!==av?'disabled':''}>${sent?'Update my plan':'Send my plan'}</button>
   ${sent?'<div class="sent">Your plan is in. You can change it until the facilitator moves on.</div>':''}`}
- else if(v.step==='cards'&&(v.cards||[]).some(c=>!c.choice)&&!v.ended){const op=v.cards.filter(c=>!c.choice),all=op.every(c=>picks[c.i]);
-  h+=`<h2>Your cards</h2>${op.map(c=>`<div class="card"><span class="dk">${esc(c.deck)}</span><h3>${esc(c.title)}</h3><p>${esc(c.text)}</p><div class="opts">${c.opts.map(o=>`<button class="opt ${picks[c.i]===o.k?'on':''}" data-i="${c.i}" data-o="${esc(o.k)}" ${o.ok?'':'disabled'}><b>${esc(o.k)}</b><span>${esc(o.l)}${o.ok?'':'<small>Not open to you. The debrief will show why.</small>'}</span></button>`).join('')}</div></div>`).join('')}
-  <button class="send" id="sendp" ${all?'':'disabled'}>${sentP?'Update my choices':'Send my choices'}</button>${sentP?'<div class="sent">Your choices are in. You can change them until the facilitator locks them.</div>':''}`}
- else if(!v.ended)h+=`<p class="note" style="margin-top:18px">${v.step==='cards'?(v.locked?'Choices are locked. Watch the big screen.':'Cards are being played.'):v.step==='room'?'The pitch is on.':'The facilitator is closing the quarter.'}</p>`;
- if((v.mine||[]).length)h+=`<h2>This quarter</h2><ul>${v.mine.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`;
- if(v.ended)h+=`<p class="note" style="margin-top:18px">The game is over. Watch the debrief on the big screen.</p>`;
+ else{const op=(v.cards||[]).filter(c=>!c.choice);
+  if(op.length&&!v.ended){const all=op.every(c=>picks[c.i]),inCards=v.step==='cards';
+   h+=`<h2>${inCards?'Your cards':'A decision for you'}</h2>${op.map(c=>`<div class="card"><span class="dk">${esc(c.deck)}</span><h3>${esc(c.title)}</h3><p>${esc(c.text)}</p><div class="opts">${c.opts.map(o=>`<button class="opt ${picks[c.i]===o.k?'on':''}" data-i="${c.i}" data-o="${esc(o.k)}" ${o.ok?'':'disabled'}><b>${esc(o.k)}</b><span>${esc(o.l)}${o.ok?'':'<small>Not open to you. The debrief will show why.</small>'}</span></button>`).join('')}</div></div>`).join('')}
+   <button class="send" id="sendp" ${all?'':'disabled'}>${sentP?'Update my choices':'Send my choices'}</button>${sentP?`<div class="sent">${inCards?'Your choices are in. You can change them until the facilitator locks them.':'Sent.'}</div>`:''}`}
+  const rm=v.room;
+  if(rm&&rm.opp){const o=rm.opp,A=Object.assign({pitch:o.pitching?true:undefined,endorse:o.endorse},actL);
+   h+=`<h2>Up for grabs</h2><div class="card"><h3>${esc(o.title)}</h3><p>${esc(o.text)}</p>`;
+   if(o.winner)h+=`<p class="res">${o.won?'You got it.':o.winner==='none'?'Nobody pitched for it.':esc(o.winner)+' got it.'}</p></div>`;
+   else{if(o.canPitch)h+=`<div class="opts">${[[true,'I want to pitch for it'],[false,'Not this time']].map(([val,l])=>`<button class="opt ${A.pitch===val?'on':''}" data-act="pitch" data-v="${val?1:0}"><span>${l}</span></button>`).join('')}</div>${A.pitch?'<p class="note">When the MD calls you, you have thirty seconds to make your case.</p>':''}`;
+    h+=`</div>`;
+    if(o.pitchers.length)h+=`<h2>Back a colleague</h2><p class="note">You can back one colleague’s pitch. The MD takes it into account, but the decision is his.</p><div class="opts">${o.pitchers.map(x=>`<button class="opt ${A.endorse===x.id?'on':''}" data-act="endorse" data-v="${esc(x.id)}"><span>${esc(x.name)}</span></button>`).join('')}<button class="opt ${!A.endorse?'on':''}" data-act="endorse" data-v=""><span>Nobody</span></button></div>`;
+    else if(!o.canPitch||A.pitch===false)h+=`<p class="note">Nobody has said they’ll pitch yet.</p>`}}
+  if(rm&&rm.ask){const k=Object.assign({ask:rm.ask.want===false?'':rm.ask.want?rm.ask.chosen:undefined},actL.ask!==undefined?{ask:actL.ask}:{});
+   h+=`<h2>Senior backing</h2><div class="card"><h3>A senior leader has noticed you</h3><p>You can ask one of them to back you. If you do, make your case to the MD in a sentence or two when he calls you.</p><div class="opts">${rm.ask.leaders.map(l=>`<button class="opt ${k.ask===l?'on':''}" data-act="ask" data-v="${esc(l)}"><span>${esc(l)}</span></button>`).join('')}<button class="opt ${k.ask===''?'on':''}" data-act="ask" data-v=""><span>Not now</span></button></div></div>`}
+  if(rm&&rm.askRes)h+=`<p class="tip">${esc(rm.askRes)}</p>`;
+  if(rm&&!rm.opp&&!rm.ask&&!rm.askRes&&!rm.cut&&!op.length)h+=`<p class="note" style="margin-top:18px">There’s nothing to pitch for this quarter.</p>`;
+  if(rm&&rm.cut&&!op.length)h+=`<p class="note" style="margin-top:18px">Management is announcing job cuts. If you’re affected, you’ll hear here first.</p>`;
+  const pn=v.panel;if(pn)h+=pn.decided?`<p class="tip">${pn.me?'You’ve been promoted.':pn.winner?esc(pn.winner)+' got the promotion.':'Nobody was promoted this year.'}</p>`:pn.short?'<h2>Promotion panel</h2><div class="card"><h3>You’re on the shortlist</h3><p>When the MD calls you, you have thirty seconds to tell the panel why it should be you.</p></div>':'<p class="note" style="margin-top:18px">The promotion panel is sitting.</p>';
+  if(!v.ended&&!op.length&&!rm&&!pn)h+=`<p class="note" style="margin-top:18px">${v.step==='cards'?(v.locked?'Choices are locked. Watch the big screen.':'Cards are being played.'):v.step==='appraisal'?'Appraisals are under way. Your rating will appear here.':'The facilitator is closing the quarter.'}</p>`}
+ if((v.mine||[]).length&&!v.ended)h+=`<h2>This quarter</h2><ul>${v.mine.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`;
+ if(v.ended){const d=v.debrief;if(d){const L=a=>`<ul>${a.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`;
+   h+=`<h2>Your debrief</h2><div class="card"><h3>Where you landed</h3><p>${esc(d.goal)}</p>${d.compare?`<p class="note">${esc(d.compare)}</p>`:''}</div>
+   <div class="card"><h3>What got you there</h3>${d.helped.length?L(d.helped):'<p>No single choice moved you much toward your goal.</p>'}<p class="note">${esc(d.behind)}</p></div>
+   ${d.cost.length?`<div class="card"><h3>What cost you</h3>${L(d.cost)}</div>`:''}${d.tryNext?`<div class="card"><h3>Next time</h3><p>${esc(d.tryNext)}</p></div>`:''}${d.blocked.length?`<div class="card"><h3>Doors that were closed</h3>${L(d.blocked)}</div>`:''}`}
+  else h+=`<p class="note" style="margin-top:18px">The game is over. Watch the debrief on the big screen.</p>`}
  a.innerHTML=h}
 document.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;
  if(b.dataset.seat){b.disabled=true;try{const sec=await rpc('meridian_claim',{p_code:JOIN,p_seat:b.dataset.seat,p_device:DEV});if(sec){SECRET=sec;ls('meridian-seat-'+JOIN,sec);joinMsg='';lastJ='';poll()}else{joinMsg='Someone has already taken that name. If it is yours, ask the facilitator to release it.';poll()}}catch(err){joinMsg='Could not connect. Try again.';render()}return}
  if(!S)return;
  if(b.dataset.st!==undefined){const i=+b.dataset.st;stOpen=stOpen===i?null:i;render();return}
+ if(b.dataset.act){const k=b.dataset.act,raw=b.dataset.v,val=k==='pitch'?raw==='1':raw;actL[k]=val;render();const send={...actL};['endorse','ask'].forEach(x=>{if(send[x]==='')send[x]=null});try{const ok=await rpc('meridian_act',{p_secret:SECRET,p_q:S.view.q,p_act:send});if(!ok)alert('That didn’t go through. The facilitator may have moved on.')}catch(err){alert('Could not send. Check your connection and try again.')}return}
  if(b.dataset.o){picks[b.dataset.i]=b.dataset.o;sentP=false;render();return}
  if(b.id==='sendp'){b.disabled=true;const v=S.view,arr=v.cards.filter(c=>!c.choice&&picks[c.i]).map(c=>({i:c.i,card:c.card,k:picks[c.i]}));try{const ok=await rpc('meridian_choose',{p_secret:SECRET,p_q:v.q,p_picks:arr});sentP=!!ok;if(!ok)alert('Those choices were not accepted. The facilitator may have locked them already.')}catch(err){alert('Could not send. Check your connection and try again.')}render();return}
  if(b.dataset.k){const k=b.dataset.k,d=+b.dataset.d;if(d>0&&used()>=S.view.avail)return;plan[k]=Math.max(0,(plan[k]||0)+d);if(!plan[k])delete plan[k];sent=false;render();return}
